@@ -39,6 +39,7 @@
   "exclude": [
     "node_modules",
     "temp",
-    ".architecture-worker"
+    ".architecture-worker",
+    "packages/architecture-core/dist"
   ]
 }

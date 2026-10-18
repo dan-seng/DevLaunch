@@ -1,9 +1,7 @@
 import { Worker } from "node:worker_threads";
 import { createHash } from "node:crypto";
 import { version as compilerVersion } from "typescript/package.json";
-import { ANALYZER_VERSION } from "../lib/architecture/version";
-import type { RepositorySnapshot } from "../lib/repository-snapshot";
-import type { ArchitectureGraph } from "../lib/architecture/types";
+import { ANALYZER_VERSION, type ArchitectureGraph, type RepositorySnapshot } from "@devlaunch/architecture-core";
 import type { ArchitectureJobResponse } from "../lib/architecture/job-types";
 
 interface Job {

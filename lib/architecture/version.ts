@@ -1,1 +1,1 @@
-export const ANALYZER_VERSION = "1.0.4";
+export { ANALYZER_VERSION } from "@devlaunch/architecture-core";

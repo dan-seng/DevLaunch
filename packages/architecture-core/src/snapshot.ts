@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { posix } from "node:path";
-import type { RepositorySnapshot } from "../repository-snapshot";
-import { isRepositoryPath, resolveRepositoryFile } from "../repository-path";
+import type { RepositorySnapshot } from "./repository-snapshot";
+import { isRepositoryPath, resolveRepositoryFile } from "./repository-path";
 import type { AnalysisDiagnostic } from "./types";
 import type { AnalysisBudget } from "./budget";
 

@@ -2,17 +2,22 @@
   "name": "devlaunch",
   "version": "0.1.0",
   "private": true,
+  "workspaces": [
+    "packages/architecture-core"
+  ],
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "test": "node scripts/test.cjs",
-    "worker:build": "node scripts/build-worker.cjs",
+    "architecture-core:build": "npm run build --workspace=@devlaunch/architecture-core",
+    "worker:build": "npm run architecture-core:build && node scripts/build-worker.cjs",
     "predev": "npm run worker:build",
     "prebuild": "npm run worker:build"
   },
   "dependencies": {
+    "@devlaunch/architecture-core": "0.1.0",
     "@dagrejs/dagre": "^3.1.3",
     "@google/genai": "^2.9.0",
     "@radix-ui/react-slot": "^1.3.0",

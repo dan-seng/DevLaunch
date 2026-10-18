@@ -1,0 +1,39 @@
+{
+  "name": "@devlaunch/architecture-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Snapshot-backed TypeScript and JavaScript architecture analysis engine.",
+  "type": "commonjs",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "require": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./worker": {
+      "types": "./dist/worker.d.ts",
+      "require": "./dist/worker.js",
+      "default": "./dist/worker.js"
+    },
+    "./impact": {
+      "types": "./dist/impact.d.ts",
+      "require": "./dist/impact.js",
+      "default": "./dist/impact.js"
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "worker": ["dist/worker.d.ts"],
+      "*": ["dist/index.d.ts"]
+    }
+  },
+  "files": ["dist", "src", "README.md"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "typescript": ">=5"
+  }
+}
