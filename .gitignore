@@ -49,3 +49,4 @@ devlaunch-design/
 
 # Compiled Node architecture worker
 /.architecture-worker/
+/packages/architecture-core/dist/

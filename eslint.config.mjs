@@ -14,6 +14,7 @@ const eslintConfig = defineConfig([
     // Default ignores of eslint-config-next:
     ".next/**",
     ".architecture-worker/**",
+    "packages/architecture-core/dist/**",
     "temp/**",
     "out/**",
     "build/**",
