@@ -6,6 +6,16 @@ const { tmpdir } = require('node:os');
 const { join, dirname } = require('node:path');
 const { analyzeSnapshot } = require(join(process.env.TEST_OUTPUT, 'lib/architecture/graph-builder.js'));
 const { findCycles } = require(join(process.env.TEST_OUTPUT, 'lib/architecture/cycles.js'));
+const { findPotentialImpact } = require(join(process.env.TEST_OUTPUT, 'lib/architecture/impact.js'));
+const { analyzePullRequestImpact } = require(join(process.env.TEST_OUTPUT, 'lib/architecture/pull-request-impact.js'));
+const architectureCore = require('@devlaunch/architecture-core');
+
+test('standalone workspace package exports the analyzer and public graph utilities', () => {
+  assert.equal(typeof architectureCore.analyzeSnapshot, 'function');
+  assert.equal(typeof architectureCore.findPotentialImpact, 'function');
+  assert.equal(typeof architectureCore.analyzePullRequestImpact, 'function');
+  assert.match(architectureCore.ANALYZER_VERSION, /^\d+\.\d+\.\d+$/);
+});
 
 function fixture(t, files, extra = {}) {
   const root = mkdtempSync(join(tmpdir(), 'architecture-'));
@@ -233,4 +243,104 @@ test('current DevLaunch source spot-check matches manually inspected imports', (
   assert.deepEqual(appTargets, ['components/dashboard.tsx', 'components/landing-page.tsx', 'data/types.ts', 'hooks/use-local-storage.ts', 'lib/analysis-types.ts']);
   assert.ok(graph.imports.some((entry) => entry.specifier === '@/components/analyzing-screen' && entry.status === 'unresolved'));
   assert.ok(graph.imports.some((entry) => entry.specifier === 'react' && entry.status === 'external'));
+});
+
+test('maps App Router pages and exported route handler methods to source evidence', (t) => {
+  const graph = fixture(t, {
+    'app/(marketing)/page.tsx': 'export default function Home() { return null; }',
+    'app/blog/[slug]/page.tsx': 'const Article = () => null;\nexport default Article;',
+    'src/app/api/users/[id]/route.ts': 'export async function GET() { return Response.json({}); }\nexport const POST = async () => Response.json({});\nexport { handler as DELETE } from "./delete";',
+    'src/app/api/users/[id]/delete.ts': 'export function handler() { return Response.json({}); }',
+  }).analyze();
+  assert.deepEqual(graph.routeNodes.map((route) => [route.routeType, route.method ?? null, route.routePath]), [
+    ['page', null, '/'],
+    ['handler', 'DELETE', '/api/users/[id]'],
+    ['handler', 'GET', '/api/users/[id]'],
+    ['handler', 'POST', '/api/users/[id]'],
+    ['page', null, '/blog/[slug]'],
+  ]);
+  assert.equal(graph.routeEdges.length, 5);
+  const getRoute = graph.routeNodes.find((route) => route.framework === 'nextjs' && route.method === 'GET');
+  const getHandlerEdge = graph.callEdges.find((edge) => edge.from === getRoute.id && edge.relation === 'handles');
+  assert.equal(graph.handlerNodes.find((node) => node.id === getHandlerEdge.to).name, 'GET');
+  assert.equal(getHandlerEdge.confidence, 'verified');
+  for (const edge of graph.routeEdges) {
+    assert.equal(edge.evidence, 'verified');
+    assert.ok(graph.nodes.some((node) => node.id === edge.to));
+    assert.ok(edge.source.startLine > 0);
+  }
+  assert.equal(graph.partial, false);
+});
+
+test('reports malformed and conflicting App Router route candidates without inventing route nodes', (t) => {
+  const graph = fixture(t, {
+    'app/page.tsx': 'export const Home = () => null;',
+    'app/(group)/account/page.tsx': 'export default function Account() { return null; }',
+    'src/app/account/page.tsx': 'export default function OtherAccount() { return null; }',
+    'app/api/route.ts': 'export const helper = 1;',
+  }).analyze();
+  assert.deepEqual(graph.routeNodes, []);
+  assert.ok(graph.diagnostics.some((item) => item.code === 'next-page-default-export'));
+  assert.ok(graph.diagnostics.some((item) => item.code === 'next-route-handler-method'));
+  assert.ok(graph.diagnostics.some((item) => item.code === 'next-route-conflict'));
+  assert.equal(graph.partial, true);
+});
+
+test('maps NestJS modules, controllers, providers, and constructor injection from source evidence', (t) => {
+  const graph = fixture(t, {
+    'package.json': '{"dependencies":{"@nestjs/common":"*"}}',
+    'src/app.module.ts': "import { Module } from '@nestjs/common';\nimport { CatsModule } from './cats/cats.module';\n@Module({ imports: [CatsModule] })\nexport class AppModule {}",
+    'src/cats/cats.module.ts': "import { Module } from '@nestjs/common';\nimport { CatsController } from './cats.controller';\nimport { CatsService } from './cats.service';\n@Module({ controllers: [CatsController], providers: [CatsService] })\nexport class CatsModule {}",
+    'src/cats/cats.controller.ts': "import { Controller, Get, Inject } from '@nestjs/common';\nimport { CatsService } from './cats.service';\n@Controller('cats')\nexport class CatsController { constructor(@Inject(CatsService) private readonly cats: CatsService) {}\n@Get() findAll() { return this.cats.findAll(); } }",
+    'src/cats/cats.service.ts': "import { Injectable } from '@nestjs/common';\n@Injectable()\nexport class CatsService { findAll() { return []; } }",
+  }).analyze();
+  assert.deepEqual(graph.nestNodes.map((node) => [node.name, node.componentKind]).sort(), [
+    ['AppModule', 'module'], ['CatsController', 'controller'], ['CatsModule', 'module'], ['CatsService', 'provider'],
+  ]);
+  const relationshipRows = graph.nestEdges.map((edge) => {
+    const from = graph.nestNodes.find((node) => node.id === edge.from).name;
+    const to = graph.nestNodes.find((node) => node.id === edge.to).name;
+    return [from, edge.relation, to, edge.confidence];
+  }).sort();
+  assert.deepEqual(relationshipRows, [
+    ['AppModule', 'imports', 'CatsModule', 'verified'],
+    ['CatsController', 'injects', 'CatsService', 'verified'],
+    ['CatsModule', 'registers', 'CatsController', 'verified'],
+    ['CatsModule', 'registers', 'CatsService', 'verified'],
+  ]);
+  assert.ok(graph.nestEdges.every((edge) => edge.source.startLine > 0));
+  const getRoute = graph.routeNodes.find((route) => route.framework === 'nestjs' && route.routePath === '/cats');
+  const routeHandler = graph.callEdges.find((edge) => edge.from === getRoute.id && edge.relation === 'handles');
+  assert.equal(graph.handlerNodes.find((node) => node.id === routeHandler.to).name, 'findAll');
+  const serviceCall = graph.callEdges.find((edge) => edge.relation === 'calls' && edge.confidence === 'inferred');
+  assert.equal(graph.handlerNodes.find((node) => node.id === serviceCall.to).name, 'findAll');
+  assert.equal(graph.partial, false, JSON.stringify(graph.diagnostics));
+});
+
+test('potential change impact follows reverse dependencies transitively and terminates cycles', () => {
+  const nodes = ['app.ts', 'feature.ts', 'shared.ts', 'unrelated.ts'].map((path) => ({ id: path, path }));
+  const edge = (id, from, to) => ({ id, from, to, source: { path: from, startLine: 1 }, kind: 'imports', typeOnly: false });
+  const edges = [edge('app-feature', 'app.ts', 'feature.ts'), edge('feature-shared', 'feature.ts', 'shared.ts'), edge('shared-app', 'shared.ts', 'app.ts')];
+  const impact = findPotentialImpact(nodes, edges, 'shared.ts');
+  assert.equal(impact.truncated, false);
+  assert.deepEqual(impact.items.map((item) => [item.nodeId, item.depth]), [['feature.ts', 1], ['app.ts', 2]]);
+  assert.deepEqual(impact.items[1].edgeIds, ['app-feature', 'feature-shared']);
+  assert.deepEqual(findPotentialImpact(nodes, edges, 'unrelated.ts').items, []);
+  assert.equal(findPotentialImpact(nodes, edges, 'shared.ts', 1).truncated, true);
+});
+
+test('PR impact overlay highlights changed paths and only computes impact against the matching base snapshot', (t) => {
+  const graph = fixture(t, { 'src/app.ts': 'import "./feature";', 'src/feature.ts': 'export {};', 'src/shared.ts': 'export {};' }).analyze();
+  const result = analyzePullRequestImpact(graph, [
+    { path: 'src/feature.ts', status: 'modified', additions: 1, deletions: 0, changes: 1 },
+    { path: 'src/new.ts', status: 'added', additions: 4, deletions: 0, changes: 4 },
+  ], graph.revision, graph.revision);
+  assert.equal(result.baseMatchesSnapshot, true);
+  assert.deepEqual(result.overlay, [{ path: 'src/feature.ts', status: 'modified' }, { path: 'src/new.ts', status: 'added' }]);
+  assert.deepEqual(result.impactedFiles.map((item) => [item.path, item.distance]), [['src/app.ts', 1]]);
+  assert.equal(result.mappedChangedFiles, 1);
+  const mismatched = analyzePullRequestImpact(graph, [{ path: 'src/feature.ts', status: 'modified', additions: 0, deletions: 1, changes: 1 }], graph.revision, 'b'.repeat(40));
+  assert.equal(mismatched.baseMatchesSnapshot, false);
+  assert.deepEqual(mismatched.impactedFiles, []);
+  assert.match(mismatched.summary, /does not match/);
 });
