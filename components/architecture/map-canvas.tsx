@@ -6,12 +6,12 @@ import dagre from "@dagrejs/dagre";
 import type { MapNode, MapEdge } from "@/lib/architecture/projection";
 import "@xyflow/react/dist/style.css";
 
-type DisplayNode = Node<{ label: string; path: string; folder: boolean; count: number; onActivate: () => void }>;
+type DisplayNode = Node<{ label: string; path: string; folder: boolean; count: number; changeStatus?: string; changedCount?: number; onActivate: () => void }>;
 function RepositoryNode({ data }: NodeProps<DisplayNode>) {
-  const label = data.folder ? `Expand folder ${data.path}, ${data.count} files` : `Inspect ${data.path}`;
+  const label = data.folder ? `Expand folder ${data.path}, ${data.count} files${data.changedCount ? `, ${data.changedCount} pull request changes` : ""}` : `Inspect ${data.path}${data.changeStatus ? `, pull request ${data.changeStatus}` : ""}`;
   return <>
     <Handle type="target" position={Position.Left} isConnectable={false} />
-    <button type="button" className="architecture-node" title={data.path} aria-label={label}
+    <button type="button" className="architecture-node" data-change-status={data.changeStatus} title={data.path} aria-label={label}
       onClick={(event) => { event.stopPropagation(); data.onActivate(); }}>
       <div className="flex min-w-0 items-center gap-2">
         {data.folder ? <Folder size={17} aria-hidden="true" /> : <FileCode2 size={17} aria-hidden="true" />}
@@ -19,6 +19,7 @@ function RepositoryNode({ data }: NodeProps<DisplayNode>) {
         {data.folder && <ChevronRight className="ml-auto shrink-0" size={14} aria-hidden="true" />}
       </div>
       <span className="mt-2 block truncate text-xs text-on-surface-variant">{data.folder ? `${data.count} files · expand` : data.path}</span>
+      {data.changedCount ? <span className="mt-1 block truncate text-[10px] text-on-surface-variant">{data.folder ? `${data.changedCount} PR files` : `PR · ${data.changeStatus}`}</span> : null}
     </button>
     <Handle type="source" position={Position.Right} isConnectable={false} />
   </>;
@@ -40,7 +41,7 @@ export default function MapCanvas({ nodes: inputNodes, edges: inputEdges, select
   const nodes: DisplayNode[] = inputNodes.map((node) => ({
     id: node.id, type: "repository", position: positions.get(node.id)!, selected: node.id === selected,
     focusable: false,
-    data: { label: node.path.split("/").pop() ?? node.path, path: node.path, folder: node.folder, count: node.count, onActivate: () => onSelect(node) },
+    data: { label: node.path.split("/").pop() ?? node.path, path: node.path, folder: node.folder, count: node.count, changeStatus: node.changeStatus, changedCount: node.changedCount, onActivate: () => onSelect(node) },
     ariaLabel: node.folder ? `Expand folder ${node.path}, ${node.count} files` : `Inspect ${node.path}`,
   }));
   const edges = useMemo(() => inputEdges.map((edge) => ({

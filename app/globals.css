@@ -46,6 +46,11 @@ body {
   --brand-text: #F5F6FF;
 }
 
+.logo-mark-light { display: none; }
+.logo-mark-dark { display: block; }
+[data-theme="light"] .logo-mark-light { display: block; }
+[data-theme="light"] .logo-mark-dark { display: none; }
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -163,7 +168,7 @@ a:focus-visible {
   }
 }
 
-/* Prism.js theme overrides for dark DevLaunch aesthetic */
+/* Prism.js theme overrides for the dark Reporbit interface */
 code[class*="language-"],
 pre[class*="language-"] {
   text-shadow: none;
@@ -327,7 +332,7 @@ pre[class*="language-"] {
   }
 }
 
-/* Architecture workspace inherits both DevLaunch themes. */
+/* Architecture workspace inherits both Reporbit themes. */
 .architecture-button {
   display: inline-flex;
   align-items: center;
@@ -349,6 +354,12 @@ pre[class*="language-"] {
 .architecture-link:hover { opacity: 0.75; }
 .architecture-view :is(button, input, select, summary, a):focus-visible { outline: 2px solid var(--on-surface); outline-offset: 3px; }
 .architecture-node { width: 230px; height: 78px; padding: 14px; border: 1px solid var(--outline); border-radius: 10px; background: var(--surface-container); color: var(--on-surface); font-size: 13px; text-align: left; }
+.architecture-node[data-change-status="added"] { border-color: #22c55e; }
+.architecture-node[data-change-status="modified"] { border-color: #f59e0b; }
+.architecture-node[data-change-status="removed"] { border-color: #ef4444; }
+.architecture-node[data-change-status="renamed"] { border-color: #38bdf8; }
+.architecture-node[data-change-status="changed"] { border-color: #a78bfa; }
+.architecture-node[data-change-status="mixed"] { border-color: #c084fc; }
 .architecture-canvas .react-flow__node.selected .architecture-node { border-color: var(--on-surface); background: var(--surface-container-highest); }
 .architecture-canvas .react-flow__node:focus-visible { outline: 2px solid var(--on-surface); outline-offset: 4px; border-radius: 10px; }
 .architecture-canvas .react-flow { background: var(--surface); --xy-edge-label-color: var(--on-surface); --xy-edge-label-background-color: var(--surface-container); }

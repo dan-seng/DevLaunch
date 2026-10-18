@@ -1,6 +1,7 @@
 import type { ArchitectureGraph } from "./types";
 
-export interface MapNode { id: string; path: string; folder: boolean; count: number }
+export type PullRequestChangeStatus = "added" | "modified" | "removed" | "renamed" | "changed" | "mixed";
+export interface MapNode { id: string; path: string; folder: boolean; count: number; changeStatus?: PullRequestChangeStatus; changedCount?: number }
 export interface MapEdge { id: string; source: string; target: string; kind: "imports" | "reexports"; typeOnly: boolean; count: number }
 export function projectGraph(graph: ArchitectureGraph, options: {
   expanded: Set<string>; query: string; kind: "all" | "imports" | "reexports";
