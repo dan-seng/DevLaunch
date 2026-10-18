@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { mkdtempSync, rmSync, readFileSync, existsSync, mkdirSync, writeFileSync, symlinkSync } = require('node:fs');
 const { join } = require('node:path');
 const { tmpdir } = require('node:os');
-const { cloneRepository, validateRepository } = require(join(process.env.TEST_OUTPUT, 'services/github.service.js'));
+const { cloneRepository, validateRepository, fetchPublicPullRequestDiff } = require(join(process.env.TEST_OUTPUT, 'services/github.service.js'));
 const { resolveRepositoryFile } = require(join(process.env.TEST_OUTPUT, 'lib/repository-path.js'));
 const revision = 'a'.repeat(40);
 const blob = (path, extra = {}) => ({ path, type: 'blob', mode: '100644', sha: 'b'.repeat(40), ...extra });
@@ -150,4 +150,28 @@ test('deadline aborts a stalled download and returns an explicit partial snapsho
   const { snapshot } = await cloneRepository('https://github.com/owner/repo', 'analysis_128_test', { basePath: temporary(t), limits: { timeoutMs: 50 } });
   assert.equal(snapshot.partial, true);
   assert.match(snapshot.skipped[0].reason, /deadline/);
+});
+
+test('pull request comparison validates repository identity and bounds changed files and patches', async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    calls.push(String(url));
+    if (String(url).endsWith('/pulls/42')) return Response.json({
+      title: 'Improve feature', base: { sha: revision, repo: { private: false, full_name: 'owner/repo' } },
+      head: { sha: 'c'.repeat(40) },
+    });
+    if (String(url).endsWith('/pulls/42/files?per_page=100&page=1')) return Response.json([
+      { filename: 'src/feature.ts', status: 'modified', additions: 3, deletions: 1, changes: 4, patch: '@@ -1 +1,3 @@\n+value' },
+      { filename: 'src/new.ts', status: 'added', additions: 2, deletions: 0, changes: 2 },
+    ]);
+    throw new Error(`Unexpected URL ${url}`);
+  });
+  const result = await fetchPublicPullRequestDiff('https://github.com/owner/repo/pull/42', 'owner/repo');
+  assert.equal(result.number, 42);
+  assert.equal(result.baseSha, revision);
+  assert.equal(result.files.length, 2);
+  assert.equal(result.files[0].patch.includes('value'), true);
+  await assert.rejects(fetchPublicPullRequestDiff('https://github.com/other/repo/pull/42', 'owner/repo'), /different repository/);
+  await assert.rejects(fetchPublicPullRequestDiff('https://github.com.evil/owner/repo/pull/42', 'owner/repo'), /Only HTTPS GitHub/);
+  assert.equal(calls.length, 2);
 });

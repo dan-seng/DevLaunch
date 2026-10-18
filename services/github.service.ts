@@ -54,6 +54,82 @@ async function githubJson(url: string, signal: AbortSignal) {
   return JSON.parse((await boundedBody(res, 16 * 1024 * 1024)).toString("utf8"));
 }
 
+export interface PullRequestFile {
+  path: string;
+  previousPath?: string;
+  status: "added" | "modified" | "removed" | "renamed" | "changed";
+  additions: number;
+  deletions: number;
+  changes: number;
+  patch?: string;
+}
+
+export interface PublicPullRequestDiff {
+  url: string;
+  number: number;
+  title: string;
+  repositoryId: string;
+  baseSha: string;
+  headSha: string;
+  files: PullRequestFile[];
+  patchesTruncated: boolean;
+}
+
+export async function fetchPublicPullRequestDiff(value: string, expectedRepositoryId: string): Promise<PublicPullRequestDiff> {
+  let url: URL;
+  try { url = new URL(value); } catch { throw new Error("Enter a valid GitHub pull request URL."); }
+  if (url.protocol !== "https:" || url.hostname !== "github.com" || url.port || url.username || url.password || url.search || url.hash) throw new Error("Only HTTPS GitHub pull request links are supported.");
+  const match = url.pathname.match(/^\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)\/?$/);
+  if (!match) throw new Error("Use a pull request URL in the form https://github.com/owner/repository/pull/123.");
+  const [, owner, repository, numberText] = match;
+  const cleanRepository = repository.replace(/\.git$/, "");
+  const repositoryId = `${owner}/${cleanRepository}`.toLowerCase();
+  if (repositoryId !== expectedRepositoryId.toLowerCase()) throw new Error("This pull request belongs to a different repository than the analyzed snapshot.");
+  const number = Number(numberText);
+  if (!Number.isSafeInteger(number) || number <= 0) throw new Error("Invalid pull request number.");
+  const api = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(cleanRepository)}/pulls/${number}`;
+  const signal = AbortSignal.timeout(10000);
+  const pull = await githubJson(api, signal) as Record<string, unknown>;
+  const base = pull.base as Record<string, unknown> | undefined;
+  const head = pull.head as Record<string, unknown> | undefined;
+  const baseRepo = base?.repo as Record<string, unknown> | null | undefined;
+  if (!baseRepo || baseRepo.private !== false || typeof baseRepo.full_name !== "string" || baseRepo.full_name.toLowerCase() !== repositoryId) throw new Error("The pull request base is not the analyzed public repository.");
+  if (typeof base?.sha !== "string" || !/^[a-f0-9]{40}$/.test(base.sha) || typeof head?.sha !== "string" || !/^[a-f0-9]{40}$/.test(head.sha)) throw new Error("GitHub returned invalid pull request commit references.");
+
+  const rawFiles: Record<string, unknown>[] = [];
+  for (let page = 1; page <= 4; page++) {
+    const result = await githubJson(`${api}/files?per_page=100&page=${page}`, signal);
+    if (!Array.isArray(result)) throw new Error("GitHub returned an invalid pull request file list.");
+    if (page === 4 && result.length) throw new Error("This pull request changes more than 300 files, which exceeds the overlay limit.");
+    rawFiles.push(...result as Record<string, unknown>[]);
+    if (result.length < 100) break;
+  }
+  let patchBytes = 0;
+  let patchesTruncated = false;
+  const files: PullRequestFile[] = [];
+  for (const item of rawFiles) {
+    if (typeof item.filename !== "string" || !isRepositoryPath(item.filename)) continue;
+    const status = ["added", "modified", "removed", "renamed"].includes(String(item.status)) ? item.status as PullRequestFile["status"] : "changed";
+    const previousPath = typeof item.previous_filename === "string" && isRepositoryPath(item.previous_filename) ? item.previous_filename : undefined;
+    const rawPatch = typeof item.patch === "string" ? item.patch : "";
+    const available = Math.max(0, 50000 - patchBytes);
+    const patch = rawPatch ? rawPatch.slice(0, Math.min(4000, available)) : undefined;
+    patchBytes += patch?.length ?? 0;
+    if (rawPatch.length > (patch?.length ?? 0)) patchesTruncated = true;
+    files.push({ path: item.filename, ...(previousPath ? { previousPath } : {}), status,
+      additions: Number.isSafeInteger(item.additions) ? item.additions as number : 0,
+      deletions: Number.isSafeInteger(item.deletions) ? item.deletions as number : 0,
+      changes: Number.isSafeInteger(item.changes) ? item.changes as number : 0,
+      ...(patch ? { patch } : {}),
+    });
+  }
+  return {
+    url: `https://github.com/${owner}/${cleanRepository}/pull/${number}`, number,
+    title: typeof pull.title === "string" ? pull.title.slice(0, 300) : `Pull request #${number}`,
+    repositoryId, baseSha: base.sha, headSha: head.sha, files, patchesTruncated,
+  };
+}
+
 function metadata(data: Record<string, unknown>): RepoMetadata {
   if (data.private !== false) throw new Error("Only public repositories are supported.");
   if (typeof data.default_branch !== "string" || typeof data.full_name !== "string" || typeof data.name !== "string") throw new Error("Invalid repository metadata");
