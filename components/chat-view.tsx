@@ -176,7 +176,7 @@ export function ChatView({
                       </div>
                     )}
                     <span className={`text-xs ${msg.from === "AI" ? "font-semibold uppercase tracking-wider text-on-surface/70" : "font-semibold text-on-surface/70"}`}>
-                      {msg.from === "AI" ? "DevLaunch AI" : "You"}
+                      {msg.from === "AI" ? "Reporbit AI" : "You"}
                     </span>
                     {msg.from === "AI" && (
                       <div className="ml-2 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
@@ -240,7 +240,7 @@ export function ChatView({
                       <Zap size={13} className="text-on-surface" />
                     </div>
                     <span className="text-xs font-semibold uppercase tracking-wider text-on-surface/70">
-                      DevLaunch AI
+                      Reporbit AI
                     </span>
                   </div>
                   <div className="rounded-2xl rounded-tl-sm border border-outline-variant/30 bg-surface-container-low/60 px-6 py-5 shadow-xl">
@@ -260,7 +260,7 @@ export function ChatView({
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
                   onKeyDown={handleKeyDown}
-                  placeholder="Ask DevLaunch anything about your tech stack..."
+                  placeholder="Ask Reporbit anything about your tech stack..."
                   rows={1}
                   className="w-full resize-none bg-transparent px-4 py-3 text-sm text-on-surface outline-none placeholder:text-on-surface-variant/50"
                   style={{ minHeight: "52px", maxHeight: "200px" }}
@@ -296,7 +296,7 @@ export function ChatView({
                 </div>
               </div>
               <p className="mt-3 text-center text-[10px] font-mono text-on-surface-variant/50">
-                DevLaunch AI can make mistakes. Verify critical code in production environments.
+                Reporbit AI can make mistakes. Verify critical code in production environments.
               </p>
             </form>
           </div>

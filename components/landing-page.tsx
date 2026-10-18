@@ -318,7 +318,7 @@ export function LandingPage({
               {
                 step: "02",
                 title: "Automated analysis",
-                desc: "DevLaunch clones, scans, and maps your codebase — structure, technologies, and metrics.",
+                desc: "Reporbit clones, scans, and maps your codebase — structure, technologies, and metrics.",
               },
               {
                 step: "03",
