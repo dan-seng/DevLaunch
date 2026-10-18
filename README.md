@@ -1,4 +1,4 @@
-# DevLaunch
+# Reporbit
 
 **Repository Intelligence** — Paste any public GitHub URL and get a full structural, technological, and AI-powered analysis in seconds.
 
@@ -185,10 +185,10 @@ built-in test APIs, compiling to a temporary directory removed after the run.
 
 ## TS/JS dependency engine
 
-The server-side engine is available through
-`analyzeSnapshot(sourceRoot, snapshot, optionalLimits)` in
-`lib/architecture/graph-builder.ts`. It reads the existing downloaded source;
-it does not fetch files, execute code, install packages, or load DevLaunch's
+The reusable engine is provided by the private npm workspace package
+`@devlaunch/architecture-core`. Its public `analyzeSnapshot(sourceRoot, snapshot,
+optionalLimits)` API reads the existing downloaded source;
+it does not fetch files, execute code, install packages, or load Reporbit's
 host dependencies to resolve repository imports. Each analyzed file must match
 its manifest's Git blob hash and byte count.
 
