@@ -7,7 +7,9 @@ import { walkDirectory, countFiles, countLinesOfCode, readFile } from "./file.se
 import { detectFramework } from "./framework.service";
 import { detectLanguages } from "./language.service";
 import { repositoryIndexService } from "./repositoryIndex.service";
-import { generateSummary, chatWithRepo, generateReadme } from "./ai.service";
+import { generateSummary, chatWithRepo, generateReadme, explainArchitectureNode as generateArchitectureExplanation } from "./ai.service";
+import { analyzePullRequestImpact, findPotentialImpact, type SourceLocation } from "@devlaunch/architecture-core";
+import { fetchPublicPullRequestDiff } from "./github.service";
 import type { AnalysisResult, FileNode, Insights } from "@/lib/analysis-types";
 
 const ANALYSIS_STORE = new Map<string, AnalysisResult>();
@@ -287,6 +289,105 @@ export function readAnalysisFile(analysis: AnalysisResult, path: string): string
   if (!allowed) return null;
   const resolved = resolveRepositoryFile(analysis.repoPath, path);
   return resolved ? readFile(resolved) : null;
+}
+
+export class ArchitectureExplanationError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
+export async function explainArchitectureFile(
+  analysisId: string, revision: string, filePath: string, apiKey?: string,
+): Promise<{ answer: string; citations: { id: string; path: string; startLine: number; endLine: number }[] }> {
+  const analysis = getFromStore(analysisId);
+  if (!analysis) throw new ArchitectureExplanationError("Analysis session expired or not found. Please re-scan the repository.", 404);
+  if (!analysis.snapshot) throw new ArchitectureExplanationError("This analysis has no recorded snapshot revision. Scan it again to generate a grounded explanation.", 409);
+  if (analysis.snapshot.revision !== revision) throw new ArchitectureExplanationError("This explanation request belongs to a different repository revision.", 409);
+
+  let job = architectureJobs.get(analysisId, analysis.snapshot);
+  if (job.status === "idle") job = architectureJobs.start(analysisId, analysis.repoPath, analysis.snapshot);
+  if (job.status === "queued" || job.status === "running") job = (await architectureJobs.wait(analysisId)) ?? job;
+  if (!job.graph || !["ready", "partial"].includes(job.status)) throw new ArchitectureExplanationError(job.error || "The architecture map is not ready yet. Try again in a moment.", 409);
+  const graph = job.graph;
+  const selected = graph.nodes.find((node) => node.path === filePath);
+  if (!selected) throw new ArchitectureExplanationError("The selected file is not part of this architecture snapshot.", 404);
+  const selectedContent = readAnalysisFile(analysis, selected.path);
+  if (selectedContent === null) throw new ArchitectureExplanationError("The selected file is no longer available in this snapshot.", 410);
+
+  const evidence: { id: string; path: string; startLine: number; endLine: number; snippet: string }[] = [];
+  const seen = new Set<string>();
+  const addEvidence = (path: string, source?: SourceLocation, selectedFile = false) => {
+    if (evidence.length >= 14) return;
+    const content = path === selected.path ? selectedContent : readAnalysisFile(analysis, path);
+    if (content === null) return;
+    const lines = content.split("\n");
+    const startLine = selectedFile ? 1 : Math.max(1, (source?.startLine ?? 1) - 2);
+    const requestedEndLine = selectedFile ? Math.min(lines.length, 140) : Math.min(lines.length, (source?.endLine ?? source?.startLine ?? 1) + 2);
+    const key = `${path}:${startLine}-${requestedEndLine}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const excerpt: string[] = [];
+    let excerptLength = 0;
+    let endLine = startLine - 1;
+    for (let lineNumber = startLine; lineNumber <= requestedEndLine; lineNumber++) {
+      const line = `${lineNumber}: ${lines[lineNumber - 1].slice(0, 400)}`;
+      if (selectedFile && excerptLength + line.length + 1 > 9000) break;
+      excerpt.push(line);
+      excerptLength += line.length + 1;
+      endLine = lineNumber;
+    }
+    const snippet = `${excerpt.join("\n")}${endLine < requestedEndLine ? "\n… excerpt truncated" : ""}`;
+    if (endLine < startLine) return;
+    evidence.push({ id: `E${evidence.length + 1}`, path, startLine, endLine, snippet });
+  };
+  addEvidence(selected.path, undefined, true);
+  for (const edge of graph.edges.filter((item) => item.from === selected.id || item.to === selected.id)) addEvidence(edge.source.path, edge.source);
+  for (const edge of graph.routeEdges.filter((item) => item.to === selected.id)) addEvidence(edge.source.path, edge.source);
+  for (const edge of graph.nestEdges.filter((item) => item.source.path === selected.path)) addEvidence(edge.source.path, edge.source);
+  const selectedHandlers = new Set(graph.handlerNodes.filter((item) => item.path === selected.path).map((item) => item.id));
+  for (const edge of graph.callEdges.filter((item) => item.source.path === selected.path || selectedHandlers.has(item.from) || selectedHandlers.has(item.to))) addEvidence(edge.source.path, edge.source);
+
+  const pathFor = (id: string) => graph.nodes.find((node) => node.id === id)?.path;
+  const routes = graph.routeEdges.filter((edge) => edge.to === selected.id).map((edge) => ({ route: graph.routeNodes.find((item) => item.id === edge.from)?.label, source: `${edge.source.path}:${edge.source.startLine}` }));
+  const impacts = findPotentialImpact(graph.nodes, graph.edges, selected.id, 30).items.map((item) => ({ path: pathFor(item.nodeId), distance: item.depth })).filter((item) => item.path);
+  const relationships = [
+    ...graph.edges.filter((edge) => edge.from === selected.id).map((edge) => ({ type: edge.kind, path: pathFor(edge.to), source: `${edge.source.path}:${edge.source.startLine}` })),
+    ...graph.edges.filter((edge) => edge.to === selected.id).map((edge) => ({ type: "imported by", path: pathFor(edge.from), source: `${edge.source.path}:${edge.source.startLine}` })),
+  ];
+  const handlerNames = new Map(graph.handlerNodes.map((item) => [item.id, `${item.owner ? `${item.owner}.` : ""}${item.name}`]));
+  const calls = graph.callEdges.filter((edge) => selectedHandlers.has(edge.from) || selectedHandlers.has(edge.to)).map((edge) => ({ from: handlerNames.get(edge.from) ?? graph.routeNodes.find((route) => route.id === edge.from)?.label, to: handlerNames.get(edge.to), relation: edge.relation, confidence: edge.confidence, source: `${edge.source.path}:${edge.source.startLine}` }));
+  const nest = graph.nestNodes.filter((item) => item.path === selected.path).map((item) => ({ name: item.name, kind: item.componentKind }));
+  const answer = await generateArchitectureExplanation({
+    projectName: analysis.projectName, filePath: selected.path, partial: graph.partial,
+    graphFacts: { imports: relationships, routes, calls, nestComponents: nest, potentialDependents: impacts }, evidence,
+  }, apiKey);
+  return { answer, citations: evidence.map(({ id, path, startLine, endLine }) => ({ id, path, startLine, endLine })) };
+}
+
+export class PullRequestAnalysisError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
+export async function analyzeArchitecturePullRequest(
+  analysisId: string, revision: string, pullRequestUrl: string,
+) {
+  if (process.env.VERCEL) throw new PullRequestAnalysisError("Pull request overlays are unavailable on this hosted deployment because the snapshot worker store is not shared.", 503);
+  const analysis = getFromStore(analysisId);
+  if (!analysis) throw new PullRequestAnalysisError("Analysis session expired or not found. Please re-scan the repository.", 404);
+  if (!analysis.snapshot) throw new PullRequestAnalysisError("This analysis has no recorded snapshot revision.", 409);
+  if (analysis.snapshot.revision !== revision) throw new PullRequestAnalysisError("This comparison belongs to a different repository revision.", 409);
+  let job = architectureJobs.get(analysisId, analysis.snapshot);
+  if (job.status === "idle") job = architectureJobs.start(analysisId, analysis.repoPath, analysis.snapshot);
+  if (job.status === "queued" || job.status === "running") job = (await architectureJobs.wait(analysisId)) ?? job;
+  if (!job.graph || !["ready", "partial"].includes(job.status)) throw new PullRequestAnalysisError(job.error || "The architecture map is not ready yet.", 409);
+  const pullRequest = await fetchPublicPullRequestDiff(pullRequestUrl, analysis.snapshot.repositoryId).catch((error: unknown) => {
+    throw new PullRequestAnalysisError(error instanceof Error ? error.message : "Could not load this pull request from GitHub.", 400);
+  });
+  const impact = analyzePullRequestImpact(job.graph, pullRequest.files, analysis.snapshot.revision, pullRequest.baseSha);
+  const changedFiles = impact.changedFiles.map((file) => ({ path: file.path, previousPath: file.previousPath, status: file.status, additions: file.additions, deletions: file.deletions, changes: file.changes }));
+  return {
+    pullRequest: { url: pullRequest.url, number: pullRequest.number, title: pullRequest.title, baseSha: pullRequest.baseSha, headSha: pullRequest.headSha },
+    ...impact, changedFiles,
+  };
 }
 
 export function deleteAnalysis(analysisId: string) {
