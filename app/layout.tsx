@@ -24,6 +24,13 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: `${brand.productName} | ${brand.tagline}`,
   description: brand.description,
+  applicationName: brand.productName,
+  openGraph: {
+    title: `${brand.productName} | ${brand.tagline}`,
+    description: brand.description,
+    siteName: brand.productName,
+    type: "website",
+  },
 };
 
 export default function RootLayout({

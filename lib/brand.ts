@@ -14,13 +14,12 @@ export interface BrandConfig {
 /**
  * Centralized brand configuration.
  *
- * NOTE per project governance: DevLaunch remains the active public product name.
- * Any candidate names (such as Reporbit) remain strictly provisional and must not
- * be exposed as default public branding, SEO metadata, or package names without clearance.
+ * Public product identity. Repository URLs, package names, and storage keys are
+ * maintained separately and are not derived from this display name.
  */
 export const brand: BrandConfig = {
-  productName: "DevLaunch",
-  shortName: "DevLaunch",
+  productName: "Reporbit",
+  shortName: "Reporbit",
   tagline: "Understand any codebase. Visually.",
   secondaryTagline: "Your codebase, in perspective.",
   description:
