@@ -1,6 +1,6 @@
 "use client";
 
-import { Terminal, FileText, Palette, Zap, Database, Server, Code, Shield, CheckCircle, CloudUpload, Cloud, Wrench } from "lucide-react";
+import { Terminal, FileText, Zap, Server, Code, Shield, CheckCircle, CloudUpload, Wrench } from "lucide-react";
 import { GlassPanel } from "./glass-panel";
 import type { AnalysisResult } from "@/lib/analysis-types";
 

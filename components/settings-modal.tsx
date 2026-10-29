@@ -1,22 +1,14 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { X, Eye, EyeOff, Check, Trash2, Sun, Moon, KeyRound } from "lucide-react";
 import { useTheme } from "./theme-provider";
 
-export function SettingsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function SettingsModal({ onClose }: { onClose: () => void }) {
   const { theme, toggle } = useTheme();
-  const [apiKey, setApiKey] = useState("");
+  const [apiKey, setApiKey] = useState(() => window.localStorage.getItem("devlaunch-gemini-key") || "");
   const [showKey, setShowKey] = useState(false);
   const [saved, setSaved] = useState(false);
-
-  useEffect(() => {
-    if (open) {
-      const stored = window.localStorage.getItem("devlaunch-gemini-key") || "";
-      setApiKey(stored);
-      setSaved(false);
-    }
-  }, [open]);
 
   function saveKey() {
     if (apiKey.trim()) {
@@ -35,8 +27,6 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
     }
     window.location.reload();
   }
-
-  if (!open) return null;
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center">

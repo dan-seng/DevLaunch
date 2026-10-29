@@ -10,7 +10,7 @@ import jsPDF from "jspdf";
 
 function formatInline(text: string): ReactNode {
   const parts: ReactNode[] = [];
-  let remaining = text;
+  const remaining = text;
   let key = 0;
   const regex = /(?:\*\*(.+?)\*\*)|(?:\*(.+?)\*)|(?:`(.+?)`)/g;
   let lastIndex = 0;
@@ -38,7 +38,6 @@ function formatInline(text: string): ReactNode {
 function formatSummary(text: string) {
   const lines = text.split("\n").filter(Boolean);
   const elements: ReactNode[] = [];
-  let inList = false;
   let listItems: string[] = [];
 
   function flushList() {
@@ -51,13 +50,11 @@ function formatSummary(text: string) {
         </ul>
       );
       listItems = [];
-      inList = false;
     }
   }
 
   for (const line of lines) {
     if (line.startsWith("- ") || line.startsWith("* ")) {
-      inList = true;
       listItems.push(line);
     } else {
       flushList();

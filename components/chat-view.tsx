@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Plus, Zap, ThumbsUp, ThumbsDown, RefreshCw, Paperclip, Code, Mic, ArrowUp, Square, Copy, Check } from "lucide-react";
 import { MarkdownRenderer } from "./markdown-renderer";
 
@@ -9,7 +9,6 @@ function TypingAnimation({ text, onDone }: { text: string; onDone: () => void })
   const doneRef = useRef(false);
 
   useEffect(() => {
-    setDisplayed(0);
     doneRef.current = false;
     if (!text) {
       onDone();
@@ -75,9 +74,10 @@ export function ChatView({
 }) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [animationDone, setAnimationDone] = useState<Record<number, boolean>>({});
+  const [animationDone, setAnimationDone] = useState<Record<string, boolean>>({});
   const [messageCopied, setMessageCopied] = useState<Record<number, boolean>>({});
   const [codeCopied, setCodeCopied] = useState<Record<number, boolean>>({});
+  const animationKey = (index: number) => `${activeSessionId}:${index}`;
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -205,17 +205,18 @@ export function ChatView({
                     </div>
                   ) : (
                     <div className="rounded-2xl rounded-tl-sm border border-outline-variant/30 bg-surface-container-low/60 px-6 py-5 text-sm text-on-surface/90 shadow-xl">
-                      {i === latestAIIndex && !animationDone[i] ? (
+                      {i === latestAIIndex && !animationDone[animationKey(i)] ? (
                         <TypingAnimation
+                          key={animationKey(i)}
                           text={msg.text}
-                          onDone={() => setAnimationDone((prev) => ({ ...prev, [i]: true }))}
+                          onDone={() => setAnimationDone((prev) => ({ ...prev, [animationKey(i)]: true }))}
                         />
                       ) : (
                         <MarkdownRenderer text={msg.text} />
                       )}
                     </div>
                   )}
-                  {msg.from === "AI" && i === latestAIIndex && animationDone[i] && (
+                  {msg.from === "AI" && i === latestAIIndex && animationDone[animationKey(i)] && (
                     <div className="mt-2 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                       <button className="rounded-lg p-1.5 text-on-surface-variant/50 transition-colors hover:bg-overlay hover:text-on-surface/80">
                         <ThumbsUp size={14} />

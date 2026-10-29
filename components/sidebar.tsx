@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Settings, HelpCircle, Sun, Moon, X } from "lucide-react";
 import { LogoMark } from "./logo-mark";
+import { brand } from "@/lib/brand";
 import { views } from "@/data/views";
 import type { DashboardView } from "@/data/types";
 import { useTheme } from "./theme-provider";
@@ -28,10 +29,10 @@ export function Sidebar({
         <LogoMark />
         <div>
           <h1 className="text-base font-bold tracking-tight text-on-surface">
-            DevLaunch
+            {brand.productName}
           </h1>
           <p className="text-[10px] tracking-wider text-on-surface-variant font-mono">
-            AI Analysis Engine
+            {brand.secondaryTagline}
           </p>
         </div>
       </div>
@@ -109,7 +110,7 @@ export function Sidebar({
         </div>
       )}
 
-      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
     </>
   );
 }

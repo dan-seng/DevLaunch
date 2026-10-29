@@ -68,7 +68,7 @@ export async function chatWithRepo(
 Technologies detected: ${metadata.languages.join(", ")}, Frameworks: ${Object.entries(
     metadata.frameworks,
   )
-    .filter(([_, v]) => v)
+    .filter((entry) => entry[1])
     .map(([k, v]) => `${k}: ${v}`)
     .join(", ")}
 

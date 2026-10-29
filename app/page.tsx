@@ -86,7 +86,7 @@ export default function DevLaunchApp() {
         setAppState("landing");
       }
     }
-  }, [hydrated]);
+  }, [hydrated, appState, analysisResult, setAppState]);
 
   const startAnalysis = useCallback(async (url?: string) => {
     const targetUrl = url || repoUrl;
@@ -155,7 +155,7 @@ export default function DevLaunchApp() {
       const message = err instanceof Error ? err.message : "Analysis failed";
       setAnalysisError(message);
     }
-  }, [repoUrl]);
+  }, [repoUrl, analysisResult, setAppState, setAnalysisResult, setActiveView]);
 
   function analyze(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
