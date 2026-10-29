@@ -1,6 +1,8 @@
 import { join } from "path";
-import { readFileSync, writeFileSync, existsSync, rmSync, readdirSync, statSync, mkdirSync } from "fs";
-import { validateRepository, cloneRepository, getRepositoryMetadata, deleteRepository } from "./github.service";
+import { architectureJobs } from "./architecture-jobs";
+import { isAnalysisId, resolveRepositoryFile } from "../lib/repository-path";
+import { readFileSync, writeFileSync, existsSync, readdirSync, statSync, mkdirSync } from "fs";
+import { validateRepository, cloneRepository, deleteRepository, TEMP_BASE } from "./github.service";
 import { walkDirectory, countFiles, countLinesOfCode, readFile } from "./file.service";
 import { detectFramework } from "./framework.service";
 import { detectLanguages } from "./language.service";
@@ -10,11 +12,8 @@ import type { AnalysisResult, FileNode, Insights } from "@/lib/analysis-types";
 
 const ANALYSIS_STORE = new Map<string, AnalysisResult>();
 
-const TEMP_BASE = process.env.VERCEL
-  ? "/tmp/devlaunch"
-  : join(process.cwd(), "temp");
-
 function getStorePath(analysisId: string): string {
+  if (!isAnalysisId(analysisId)) throw new Error("Invalid analysis ID");
   return join(TEMP_BASE, analysisId, ".analysis.json");
 }
 
@@ -37,6 +36,7 @@ function loadFromDisk(analysisId: string): AnalysisResult | null {
 }
 
 function getFromStore(analysisId: string): AnalysisResult | undefined {
+  if (!isAnalysisId(analysisId)) return undefined;
   return ANALYSIS_STORE.get(analysisId) || loadFromDisk(analysisId) || undefined;
 }
 
@@ -208,7 +208,7 @@ export async function analyzeRepository(
   const analysisId = generateId();
 
   onProgress?.(1);
-  const { path: repoPath } = await cloneRepository(url, analysisId);
+  const { path: repoPath, metadata: repoMeta, snapshot } = await cloneRepository(url, analysisId);
 
   onProgress?.(2);
   const structure = walkDirectory(repoPath);
@@ -223,7 +223,6 @@ export async function analyzeRepository(
   const languageDistribution = detectLanguages(filePaths);
   const languages = languageDistribution.map((l) => l.name);
 
-  const repoMeta = await getRepositoryMetadata(url);
   const entryPoints = findEntryPoints(repoPath);
   const dependencies = findDependencies(repoPath);
 
@@ -248,7 +247,7 @@ export async function analyzeRepository(
     entryPoints,
     dependencies,
   };
-  writeFileSync(join(repoPath, "context.json"), JSON.stringify(context, null, 2));
+  writeFileSync(join(TEMP_BASE, analysisId, "context.json"), JSON.stringify(context, null, 2));
 
   const result: AnalysisResult = {
     analysisId,
@@ -262,13 +261,14 @@ export async function analyzeRepository(
       files,
       folders,
       linesOfCode,
-      totalSize: 0,
+      totalSize: snapshot.downloadedBytes,
     },
     structure,
     insights,
     dependencies,
     entryPoints,
     repoPath,
+    snapshot,
   };
 
   setInStore(analysisId, result);
@@ -280,34 +280,33 @@ export function getAnalysis(analysisId: string): AnalysisResult | undefined {
   return getFromStore(analysisId);
 }
 
+export function readAnalysisFile(analysis: AnalysisResult, path: string): string | null {
+  const allowed = analysis.snapshot
+    ? analysis.snapshot.files.some((file) => file.path === path)
+    : (() => { const paths: string[] = []; collectFilePaths(analysis.structure, paths); return paths.includes(path); })();
+  if (!allowed) return null;
+  const resolved = resolveRepositoryFile(analysis.repoPath, path);
+  return resolved ? readFile(resolved) : null;
+}
+
 export function deleteAnalysis(analysisId: string) {
-  const analysis = getFromStore(analysisId);
+  if (!isAnalysisId(analysisId)) return;
+  architectureJobs.cancel(analysisId);
   ANALYSIS_STORE.delete(analysisId);
-  if (analysis?.repoPath) {
-    deleteRepository(analysis.repoPath);
-  } else {
-    const diskPath = getStorePath(analysisId);
-    if (existsSync(diskPath)) {
-      rmSync(diskPath, { force: true });
-    }
-    const dirPath = join(process.cwd(), "temp", analysisId);
-    if (existsSync(dirPath)) {
-      deleteRepository(dirPath);
-    }
-  }
+  deleteRepository(join(TEMP_BASE, analysisId));
 }
 
 const PRUNE_AGE_MS = 60 * 60 * 1000; // 1 hour
 
 export function pruneOldAnalyses(): number {
-  const tempDir = join(process.cwd(), "temp");
+  const tempDir = TEMP_BASE;
   if (!existsSync(tempDir)) return 0;
 
   const now = Date.now();
   let pruned = 0;
 
   for (const entry of readdirSync(tempDir)) {
-    if (!entry.startsWith("analysis_")) continue;
+    if (!isAnalysisId(entry)) continue;
     const entryPath = join(tempDir, entry);
 
     try {
@@ -316,12 +315,12 @@ export function pruneOldAnalyses(): number {
       const { mtimeMs } = statSync(targetPath);
 
       if (now - mtimeMs > PRUNE_AGE_MS) {
-        deleteRepository(entryPath);
+        deleteAnalysis(entry);
         pruned++;
       }
     } catch {
       try {
-        deleteRepository(entryPath);
+        deleteAnalysis(entry);
         pruned++;
       } catch { /* skip */ }
     }
@@ -343,8 +342,7 @@ export async function askQuestion(
 
   const contextFiles: { path: string; content: string }[] = [];
   for (const filePath of relevantPaths) {
-    const fullPath = join(analysis.repoPath, filePath);
-    const content = readFile(fullPath);
+    const content = readAnalysisFile(analysis, filePath);
     if (content) {
       contextFiles.push({ path: filePath, content });
     }
@@ -355,8 +353,7 @@ export async function askQuestion(
     const allPaths: string[] = [];
     collectFilePaths(analysis.structure, allPaths);
     for (const filePath of allPaths.slice(0, 10)) {
-      const fullPath = join(analysis.repoPath, filePath);
-      const content = readFile(fullPath);
+      const content = readAnalysisFile(analysis, filePath);
       if (content) {
         contextFiles.push({ path: filePath, content });
       }
@@ -376,7 +373,9 @@ export async function generateSummaryForAnalysis(analysisId: string, apiKey?: st
 
   if (analysis.summary) return analysis.summary;
 
-  const contextPath = join(analysis.repoPath, "context.json");
+  const contextPath = analysis.snapshot
+    ? join(TEMP_BASE, analysisId, "context.json")
+    : join(analysis.repoPath, "context.json");
   let context: ContextFile;
   try {
     context = JSON.parse(readFileSync(contextPath, "utf-8"));
@@ -427,10 +426,10 @@ export async function generateProjectReadme(analysisId: string, apiKey?: string)
 
 // Run initial prune on server start, then every hour
 // Only in Node.js environments with writable filesystem (not Vercel serverless)
-if (typeof window === "undefined" && process.env.NEXT_RUNTIME === "nodejs") {
+if (typeof window === "undefined" && process.env.NEXT_RUNTIME === "nodejs" && !process.env.VERCEL) {
   try {
     pruneOldAnalyses();
-    setInterval(pruneOldAnalyses, PRUNE_AGE_MS);
+    setInterval(pruneOldAnalyses, PRUNE_AGE_MS).unref();
   } catch {
     // serverless environments (Vercel) have a read-only filesystem
   }

@@ -1,3 +1,5 @@
+import type { RepositorySnapshot } from "./repository-snapshot";
+
 export interface AnalysisResult {
   analysisId: string;
   projectName: string;
@@ -23,6 +25,7 @@ export interface AnalysisResult {
   entryPoints: string[];
   readme: string;
   repoPath: string;
+  snapshot?: RepositorySnapshot;
 }
 
 export interface FileNode {
