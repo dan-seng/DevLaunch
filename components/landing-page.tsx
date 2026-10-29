@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent } from "react";
+import Image from "next/image";
 import { motion } from "motion/react";
 import {
   Sparkles,
@@ -17,9 +18,11 @@ import {
   KeyRound,
   Zap,
   ShieldCheck,
+  Network,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LogoMark } from "./logo-mark";
+import { brand } from "@/lib/brand";
 import { useTheme } from "./theme-provider";
 import { BgGlow } from "./bg-glow";
 import { CursorDots } from "./cursor-dots";
@@ -43,10 +46,16 @@ export function LandingPage({
 
   const capabilities = [
     {
+      icon: <Network size={22} />,
+      title: "Interactive Architecture Map",
+      body: "Extracts verified TypeScript and JavaScript module dependencies, reveals cycle groups, and visualizes codebase architecture with jump-to-source navigation.",
+      span: "wide",
+    },
+    {
       icon: <Code2 size={22} />,
       title: "Real-time Analysis",
       body: "Walks the full file tree, extracts metadata, and builds a complete structural map of any public repository.",
-      span: "wide",
+      span: "narrow",
     },
     {
       icon: <Search size={22} />,
@@ -90,7 +99,7 @@ export function LandingPage({
             <div className="flex items-center gap-3">
               <LogoMark />
               <span className="text-base font-bold tracking-tight text-on-surface">
-                DevLaunch
+                {brand.productName}
               </span>
             </div>
             <div className="flex items-center gap-3">
@@ -101,7 +110,7 @@ export function LandingPage({
                 {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
               </button>
               <a
-                href="https://github.com/dan-seng/DevLaunch"
+                href={brand.social.github}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hidden items-center gap-1.5 rounded-lg border border-outline-variant/50 px-4 py-2 text-sm font-medium text-on-surface-variant transition-all hover:bg-overlay hover:text-on-surface sm:inline-flex"
@@ -130,7 +139,7 @@ export function LandingPage({
               transition={{ duration: 0.5, delay: 0.1 }}
               className="mb-6 block text-[11px] font-mono uppercase tracking-[0.2em] text-on-surface-variant"
             >
-              AI Repository Intelligence
+              {brand.shortName} · Codebase Intelligence
             </motion.span>
             <motion.h1
               initial={{ opacity: 0, y: 20 }}
@@ -142,9 +151,9 @@ export function LandingPage({
               }}
               className="mb-5 text-[clamp(2rem,4.5vw,3.2rem)] font-bold leading-[1.08] tracking-tight text-on-surface"
             >
-              Understand Any GitHub
+              Understand Any Codebase.
               <br />
-              <span className="text-primary">Repository in Minutes</span>
+              <span className="text-primary">Visually.</span>
             </motion.h1>
             <motion.p
               initial={{ opacity: 0, y: 16 }}
@@ -156,8 +165,7 @@ export function LandingPage({
               }}
               className="mb-10 max-w-md text-sm leading-relaxed text-on-surface-variant"
             >
-              Paste a URL. Get instant architecture analysis, tech stack
-              detection, and AI-powered documentation. No sign-up required.
+              {brand.secondaryTagline} Explore interactive dependency graphs, inspect imports and circular cycles, and get grounded AI insights across any repository.
             </motion.p>
             <motion.form
               initial={{ opacity: 0, y: 20 }}
@@ -207,18 +215,23 @@ export function LandingPage({
               transition={{ duration: 0.6, delay: 0.5 }}
               className="mt-4 flex flex-wrap items-center gap-2"
             >
-              {["TypeScript", "React", "Next.js", "Python", "Go", "Rust"].map(
-                (item) => (
-                  <span
-                    key={item}
-                    className="rounded-full border border-outline-variant/50 bg-surface-container-high px-2.5 py-1 text-[10px] leading-none tracking-wider text-on-surface-variant"
-                  >
-                    {item}
-                  </span>
-                ),
-              )}
+              <span className="text-xs text-on-surface-variant font-mono">Sample:</span>
+              {[
+                { label: "react", url: "https://github.com/facebook/react" },
+                { label: "next.js", url: "https://github.com/vercel/next.js" },
+                { label: "trpc", url: "https://github.com/trpc/trpc" },
+              ].map(({ label, url }) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => pickSample(url)}
+                  className="rounded-full border border-outline-variant/50 bg-surface-container-high px-2.5 py-1 text-[10px] leading-none tracking-wider text-on-surface-variant transition-colors hover:border-outline hover:text-on-surface"
+                >
+                  {label}
+                </button>
+              ))}
               <a
-                href="https://github.com/dan-seng/DevLaunch"
+                href={brand.social.github}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="ml-1 flex items-center gap-1.5 rounded-full border border-outline-variant/50 bg-surface-container-high px-3 py-1 text-[10px] font-medium tracking-wider text-on-surface-variant transition-all hover:bg-overlay hover:text-on-surface"
@@ -269,11 +282,14 @@ export function LandingPage({
               Trusted by
             </span>
             {logos.map((slug) => (
-              <img
+              <Image
                 key={slug}
                 src={`https://cdn.simpleicons.org/${slug}/888`}
+                width={20}
+                height={20}
                 alt={slug}
                 className="h-5 opacity-30 grayscale transition-all hover:opacity-60"
+                unoptimized
               />
             ))}
           </motion.div>
@@ -596,7 +612,7 @@ export function LandingPage({
                 e.currentTarget.style.color = "";
               }}
             >
-              DevLaunch
+              {brand.productName}
             </h1>
           </div>
 
@@ -604,7 +620,7 @@ export function LandingPage({
             <div className="flex items-center gap-3">
               <LogoMark />
               <span className="text-sm font-bold tracking-tight text-on-surface">
-                DevLaunch
+                {brand.productName}
               </span>
             </div>
             <div className="flex gap-6">
