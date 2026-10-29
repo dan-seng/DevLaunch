@@ -1,0 +1,15 @@
+{
+  "files": {
+    "jsconfig.json": "{\"compilerOptions\":{\"baseUrl\":\".\",\"paths\":{\"~/*\":[\"lib/*\"]}}}",
+    "main.jsx": "import { Widget } from './widget';\nconst utility = require('~/utility');\nconst deferred = import(`./deferred`);\nrequire('node:fs');",
+    "widget.jsx": "export const Widget = () => <div />;",
+    "lib/utility.cjs": "module.exports = 1;",
+    "lib/utility.js": "module.exports = 1;",
+    "deferred.js": "export default 1;"
+  },
+  "expectedEdges": [
+    ["main.jsx", "widget.jsx", "imports", false, 1],
+    ["main.jsx", "lib/utility.js", "imports", false, 2],
+    ["main.jsx", "deferred.js", "imports", false, 3]
+  ]
+}
