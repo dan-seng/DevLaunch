@@ -3,6 +3,7 @@ import { Geist, Geist_Mono, JetBrains_Mono } from "next/font/google";
 import "highlight.js/styles/tokyo-night-dark.css";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
+import { brand } from "@/lib/brand";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -21,8 +22,8 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "DevLaunch | Repository Intelligence",
-  description: "Understand any GitHub repository in minutes.",
+  title: `${brand.productName} | ${brand.tagline}`,
+  description: brand.description,
 };
 
 export default function RootLayout({
