@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { FormEvent, useState } from "react";
 import type { AnalysisResult } from "@/lib/analysis-types";
 import { Sidebar } from "./sidebar";
@@ -12,6 +13,8 @@ import { ChatView } from "./chat-view";
 import { ReadmeView } from "./readme-view";
 import { InsightsView } from "./insights-view";
 import type { DashboardView } from "@/data/types";
+
+const ArchitectureView = dynamic(() => import("./architecture-view").then((module) => module.ArchitectureView));
 
 export function Dashboard({
   analysisResult,
@@ -43,6 +46,13 @@ export function Dashboard({
   onStop: () => void;
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sourceSelection, setSourceSelection] = useState<{ analysisId: string; revision?: string; path: string; line?: number }>();
+  const currentSource = sourceSelection?.analysisId === analysisResult.analysisId && sourceSelection.revision === analysisResult.snapshot?.revision ? sourceSelection : undefined;
+  const openSource = (path: string, line?: number) => {
+    if (!analysisResult.snapshot?.files.some((file) => file.path === path)) return;
+    setSourceSelection({ analysisId: analysisResult.analysisId, revision: analysisResult.snapshot.revision, path, line });
+    setActiveView("Project Structure");
+  };
   const isChat = activeView === "AI Chat";
 
   return (
@@ -75,7 +85,8 @@ export function Dashboard({
             {activeView === "Overview" ? <OverviewView analysisResult={analysisResult} setActiveView={setActiveView} /> : null}
             {activeView === "AI Summary" ? <SummaryView analysisResult={analysisResult} /> : null}
             {activeView === "Tech Stack" ? <TechStackView analysisResult={analysisResult} /> : null}
-            {activeView === "Project Structure" ? <StructureView analysisResult={analysisResult} /> : null}
+            {activeView === "Project Structure" ? <StructureView key={`${analysisResult.analysisId}:${currentSource?.path}:${currentSource?.line}`} analysisResult={analysisResult} initialPath={currentSource?.path} initialLine={currentSource?.line} /> : null}
+            {activeView === "Architecture Map" ? <ArchitectureView key={`${analysisResult.analysisId}:${analysisResult.snapshot?.revision}`} analysis={analysisResult} open={openSource} /> : null}
             {activeView === "README Generator" ? <ReadmeView analysisResult={analysisResult} /> : null}
             {activeView === "Insights" ? <InsightsView analysisResult={analysisResult} /> : null}
           </div>

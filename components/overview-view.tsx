@@ -151,6 +151,7 @@ export function OverviewView({
             "AI Summary": <Sparkles size={24} />,
             "Tech Stack": <Layers size={24} />,
             "Project Structure": <GitBranch size={24} />,
+            "Architecture Map": <GitBranch size={24} />,
             "AI Chat": <MessageSquare size={24} />,
             "README Generator": <FileText size={24} />,
             Insights: <BarChart3 size={24} />,
