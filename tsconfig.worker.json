@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "commonjs", "moduleResolution": "node", "noEmit": false,
+    "incremental": false, "rootDir": ".", "outDir": ".architecture-worker", "plugins": []
+  },
+  "include": ["lib/architecture/worker.ts"],
+  "exclude": ["node_modules", "temp"]
+}

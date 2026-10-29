@@ -46,3 +46,6 @@ devlaunch-design/
 
 # temp cloned repos
 /temp/
+
+# Compiled Node architecture worker
+/.architecture-worker/
