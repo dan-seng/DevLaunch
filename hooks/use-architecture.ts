@@ -10,6 +10,21 @@ export function useArchitecture(analysisId: string, revision: string | undefined
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     let polls = 0;
+    const cacheKey = `devlaunch:architecture-graph:${analysisId}:${revision}`;
+    let cachedData: ArchitectureJobResponse | undefined;
+    if (attempt === 0) {
+      try {
+        const raw = window.localStorage.getItem(cacheKey);
+        if (raw) {
+          const cached = JSON.parse(raw) as ArchitectureJobResponse;
+          if (cached.analysisId === analysisId && cached.revision === revision && cached.graph && ["ready", "partial"].includes(cached.status)) {
+            cachedData = cached;
+          }
+        }
+      } catch { /* Ignore invalid or unavailable browser cache and rebuild from the snapshot. */ }
+    } else {
+      try { window.localStorage.removeItem(cacheKey); } catch { /* Browser storage may be unavailable. */ }
+    }
     const url = `/api/v1/analysis/${encodeURIComponent(analysisId)}/architecture?revision=${encodeURIComponent(revision)}`;
     const request = async (start: boolean) => {
       try {
@@ -22,6 +37,9 @@ export function useArchitecture(analysisId: string, revision: string | undefined
         if (data.analysisId !== analysisId || data.revision !== revision) throw new Error("This map belongs to another snapshot. Scan the repository again.");
         if (controller.signal.aborted) return;
         setResult({ attempt, data });
+        if (data.graph && ["ready", "partial"].includes(data.status)) {
+          try { window.localStorage.setItem(cacheKey, JSON.stringify(data)); } catch { /* Large graphs or disabled storage should not block the analysis. */ }
+        }
         if (["queued", "running", "idle"].includes(data.status)) {
           if (++polls > 120) throw new Error("The map is taking too long. Please try again.");
           // A restarted process can lose its queue; restart the bounded job once the API reports idle.
@@ -31,7 +49,16 @@ export function useArchitecture(analysisId: string, revision: string | undefined
         if (!controller.signal.aborted) setResult({ attempt, error: error instanceof Error ? error.message : "Could not load the map." });
       }
     };
-    void request(true);
+    if (cachedData) {
+      const cached = cachedData;
+      const restoreCache = async () => {
+        await Promise.resolve();
+        if (!controller.signal.aborted) setResult({ attempt, data: cached });
+      };
+      void restoreCache();
+    } else {
+      void request(true);
+    }
     return () => { controller.abort(); clearTimeout(timer); };
   }, [analysisId, revision, attempt]);
   return { data: result?.attempt === attempt ? result.data : undefined, error: result?.attempt === attempt ? result.error : undefined,

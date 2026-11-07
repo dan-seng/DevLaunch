@@ -89,7 +89,10 @@ test('projection groups folders and aggregates evidence without inventing relati
   assert.equal(collapsed.edges.length, 1);
   assert.equal(collapsed.edges[0].count, 2);
   assert.equal(projectGraph(graph, { ...options, includeTypes: false }).edges.length, 0);
-  assert.equal(projectGraph(graph, { ...options, expanded: new Set(['src']) }).nodes.length, 3);
+  const expanded = projectGraph(graph, { ...options, expanded: new Set(['src']) });
+  assert.deepEqual(expanded.nodes.map((node) => node.id).sort(), ['a', 'b', 'folder:lib', 'folder:src']);
+  assert.equal(expanded.nodes.find((node) => node.id === 'folder:src').expanded, true);
+  assert.deepEqual(expanded.edges.filter((edge) => edge.kind === 'contains').map((edge) => edge.target).sort(), ['a', 'b']);
   assert.deepEqual(projectGraph(graph, { ...options, query: 'a.ts' }).nodes.map((node) => node.id), ['a']);
   assert.equal(projectGraph(graph, { ...options, cycle: 0 }).nodes[0].count, 2);
 });

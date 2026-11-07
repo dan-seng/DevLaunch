@@ -1,0 +1,26 @@
+{
+  "id": "next-app",
+  "description": "Pinned Next.js routes, a service/data cycle, unsupported dynamic imports, and noisy copied assets.",
+  "files": {
+    "package.json": "{\"dependencies\":{\"next\":\"*\"}}",
+    "app/page.tsx": "import { loadItems } from '../src/service';\nexport default function Page() { return loadItems(); }\n",
+    "app/api/items/route.ts": "import { loadItems } from '../../../src/service';\nexport function GET() { return Response.json(loadItems()); }\n",
+    "src/service.ts": "import { items } from './data';\nexport function loadItems() { return items; }\n",
+    "src/data.ts": "import { loadItems } from './service';\nexport const items = ['demo'];\nexport const reload = () => loadItems();\n",
+    "src/dynamic.ts": "const path = './service';\nexport const lazy = () => import(path);\n",
+    "package-lock.json": "GET loadItems service items entry point application main routes",
+    "assets/demo_files/client.js": "GET loadItems service items entry point application main routes",
+    "README.md": "# Fixture demo\nA small item listing application.\n## Setup\nInstall dependencies.\n## Usage\nOpen the items page.\n"
+  },
+  "expected": {
+    "status": "partial",
+    "routePaths": ["/", "/api/items"],
+    "cycleCount": 1,
+    "unsupportedImports": 1,
+    "queries": [
+      { "question": "Where does GET load items?", "relevantPaths": ["app/api/items/route.ts", "src/service.ts"] },
+      { "question": "How does service loadItems use data items?", "relevantPaths": ["src/service.ts", "src/data.ts"] }
+    ],
+    "excludedEvidencePaths": ["package-lock.json", "assets/demo_files/client.js"]
+  }
+}
