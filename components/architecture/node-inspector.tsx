@@ -2,6 +2,7 @@
 import { ArrowUpRight, FileCode2 } from "lucide-react";
 import { Sparkles } from "lucide-react";
 import { useState } from "react";
+import { useLocalStorage } from "@/hooks/use-local-storage";
 import { findPotentialImpact } from "@devlaunch/architecture-core/impact";
 import type { ArchitectureGraph, ArchitectureNode, SourceLocation } from "@devlaunch/architecture-core";
 import { MarkdownRenderer } from "../markdown-renderer";
@@ -11,7 +12,8 @@ export function NodeInspector({ graph, node, select, open, analysisId, revision 
   select: (id: string) => void; open: (path: string, line?: number) => void;
 }) {
   const [loadingPath, setLoadingPath] = useState<string | null>(null);
-  const [explanation, setExplanation] = useState<{ path: string; answer: string; citations: { id: string; path: string; startLine: number; endLine: number }[] } | null>(null);
+  const explanationKey = node ? `devlaunch:file-explanation:${analysisId}:${revision}:${encodeURIComponent(node.path)}` : `devlaunch:file-explanation:${analysisId}:${revision}:none`;
+  const [explanation, setExplanation] = useLocalStorage<{ path: string; answer: string; citations: { id: string; path: string; startLine: number; endLine: number }[] } | null>(explanationKey, null);
   const [explanationError, setExplanationError] = useState<{ path: string; message: string } | null>(null);
   const explain = async (path: string) => {
     setLoadingPath(path);
@@ -25,7 +27,9 @@ export function NodeInspector({ graph, node, select, open, analysisId, revision 
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "Could not explain this file.");
-      setExplanation({ path, answer: body.answer, citations: body.citations });
+      const result = { path, answer: body.answer, citations: body.citations };
+      setExplanation(result);
+      setExplanation(result);
     } catch (error) {
       setExplanationError({ path, message: error instanceof Error ? error.message : "Could not explain this file." });
     } finally {
@@ -49,7 +53,7 @@ export function NodeInspector({ graph, node, select, open, analysisId, revision 
     <h3 className="break-all text-sm font-semibold">{node.path}</h3>
     <button className="architecture-button my-4 w-full justify-center" onClick={() => open(node.path)}>Open in Explorer <ArrowUpRight size={15} aria-hidden="true" /></button>
     <section className="mb-6 rounded-lg border border-outline-variant p-3">
-      <button className="architecture-button w-full justify-center" disabled={loadingPath === node.path} onClick={() => void explain(node.path)}><Sparkles size={14} aria-hidden="true" />{loadingPath === node.path ? "Generating grounded explanation…" : "Explain this file"}</button>
+      <button className="architecture-button w-full justify-center" disabled={loadingPath === node.path} onClick={() => void explain(node.path)}><Sparkles size={14} aria-hidden="true" />{loadingPath === node.path ? "Generating grounded explanation…" : explanation?.path === node.path ? "Refresh explanation" : "Explain this file"}</button>
       {explanationError?.path === node.path && <p role="alert" className="mt-3 text-xs text-error">{explanationError.message}</p>}
       {explanation?.path === node.path && <div className="mt-3">
         <MarkdownRenderer text={explanation.answer} />

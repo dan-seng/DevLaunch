@@ -184,9 +184,12 @@ export function LandingPage({
                     className="shrink-0 text-on-surface-variant/70"
                   />
                   <input
+                    type="text"
+                    inputMode="url"
                     value={repoUrl}
                     onChange={(event) => setRepoUrl(event.target.value)}
-                    placeholder="https://github.com/username/repository"
+                    placeholder="owner/repository"
+                    aria-label="GitHub repository URL or owner/repository"
                     className="h-11 w-full bg-transparent text-sm text-on-surface outline-none placeholder:text-on-surface-variant/70"
                   />
                 </div>
@@ -200,6 +203,9 @@ export function LandingPage({
                 </Button>
               </div>
             </motion.form>
+            <p className="mt-2 text-xs text-on-surface-variant">
+              Paste a GitHub URL or enter <span className="font-mono text-on-surface">owner/repository</span>; we add https://github.com/ for you.
+            </p>
             {error ? (
               <motion.p
                 initial={{ opacity: 0, y: 8 }}
@@ -451,8 +457,8 @@ export function LandingPage({
                 Bypass the daily limit by providing your own free Gemini API
                 key. Open the{" "}
                 <strong className="text-on-surface">Settings</strong> panel
-                in the dashboard, paste your key — it stays in your browser,
-                never sent to our servers.
+                in the dashboard. Your key is saved in your browser and sent
+                through our server to Gemini when you request an AI feature.
               </p>
               <div className="mt-4 flex items-center gap-2 text-xs text-on-surface-variant/70">
                 <ShieldCheck size={13} />
@@ -592,28 +598,18 @@ export function LandingPage({
             </div>
           </div>
 
-          <div className="py-8 text-center md:py-12">
-            <h1
-              className="text-[clamp(4rem,14vw,10rem)] font-bold leading-[0.85] tracking-[-0.04em] text-on-surface"
-              style={{
-                fontFamily:
-                  "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
-                transitionProperty: "color",
-                transitionDuration: "0.1s",
-                transitionTimingFunction: "ease-in-out",
-                transitionDelay: "0s",
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.setProperty("transition-delay", "1s");
-                e.currentTarget.style.color = "var(--footer-hover)";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.setProperty("transition-delay", "0s");
-                e.currentTarget.style.color = "";
-              }}
-            >
-              {brand.productName}
-            </h1>
+          <div className="overflow-hidden text-center">
+            <div className="relative mx-auto h-[clamp(190px,30vw,380px)] max-w-[1120px] overflow-hidden">
+              <Image
+                src="/assets/logo/Reporbit.png"
+                alt="Reporbit"
+                width={1448}
+                height={1086}
+                sizes="(max-width: 1120px) 100vw, 1120px"
+                className="absolute left-1/2 top-1/2 h-auto w-full -translate-x-1/2 -translate-y-1/2"
+                style={{ filter: theme === "light" ? "invert(1)" : "none" }}
+              />
+            </div>
           </div>
 
           <div className="flex flex-col items-center justify-between gap-4 border-t border-outline-variant/30 pt-6 md:flex-row">

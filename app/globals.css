@@ -44,6 +44,11 @@ body {
   --brand-accent: #59DDD0;
   --brand-surface: #172442;
   --brand-text: #F5F6FF;
+
+  /* Muted semantic accents used on the repository overview. */
+  --overview-ai: #a29dbb;
+  --overview-source: #89a99e;
+  --overview-attention: #b5a17e;
 }
 
 .logo-mark-light { display: none; }
@@ -76,6 +81,9 @@ body {
   --color-brand-accent: var(--brand-accent);
   --color-brand-surface: var(--brand-surface);
   --color-brand-text: var(--brand-text);
+  --color-overview-ai: var(--overview-ai);
+  --color-overview-source: var(--overview-source);
+  --color-overview-attention: var(--overview-attention);
   --font-sans: var(--font-jetbrains-mono);
   --font-mono: var(--font-jetbrains-mono);
 }
@@ -267,6 +275,10 @@ pre[class*="language-"] {
   --brand-accent: #0f9f90;
   --brand-surface: #edf2f9;
   --brand-text: #0f172a;
+
+  --overview-ai: #686382;
+  --overview-source: #52766b;
+  --overview-attention: #806a46;
 }
 
 [data-theme="light"] pre,
@@ -370,4 +382,5 @@ pre[class*="language-"] {
 .architecture-canvas .react-flow__controls-button:hover { background: var(--surface-variant); }
 .architecture-canvas .react-flow__attribution { background: var(--surface-container); }
 .architecture-canvas .react-flow__attribution a { color: var(--on-surface-variant); }
+.architecture-canvas:fullscreen { width: 100vw; height: 100vh; max-width: none; padding: 0; background: var(--background); }
 @media (max-width: 767px) { .architecture-input { font-size: 16px; } }

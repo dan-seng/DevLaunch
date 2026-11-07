@@ -1,5 +1,20 @@
 # Reporbit
 
+Deployment status, Docker instructions, release blockers, and verification commands:
+[Deployment Readiness](docs/deployment.md).
+
+The [feature roadmap](docs/feature-implementation-plan.md) is implemented one
+phase at a time. [Phase 0 verification](docs/phase-0-verification.md) records the
+patched dependencies, tests, Docker smoke results and remaining limitations.
+Run `npm run evaluate` for the offline, versioned retrieval/architecture baseline.
+
+[Phase 1 MongoDB setup](docs/phase-1-mongodb.md) covers local replica-set startup,
+validated metadata, migrations, readiness, and isolated database tests. The current
+analysis UI remains on its existing temporary store until the persistence phase.
+
+Run `npm test` for unit/integration tests and `npm run test:e2e` for mocked browser
+flows after installing Chromium with `npx playwright install chromium`.
+
 **Repository Intelligence** — Paste any public GitHub URL and get a full structural, technological, and AI-powered analysis in seconds.
 
 Built with Next.js 16, React 19, TypeScript, Tailwind CSS 4, and Google Gemini.

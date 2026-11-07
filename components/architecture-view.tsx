@@ -84,7 +84,16 @@ function GraphExplorer({ graph, analysisId, revision, open }: { graph: Architect
     } finally { setPullRequestLoading(false); }
   };
   const select = (node: MapNode) => {
-    if (node.folder) { setExpanded((previous) => new Set([...previous, node.path])); setPage(0); }
+    if (node.folder) {
+      setExpanded((previous) => {
+        const next = new Set(previous);
+        if (node.expanded) {
+          for (const path of next) if (path === node.path || path.startsWith(`${node.path}/`)) next.delete(path);
+        } else next.add(node.path);
+        return next;
+      });
+      setPage(0);
+    }
     else setSelected(node.id);
   };
   if (!graph.nodes.length) return <div className="architecture-notice">
@@ -178,11 +187,11 @@ function GraphExplorer({ graph, analysisId, revision, open }: { graph: Architect
         <div className="min-w-0">
           {projectedNodes.length ? <MapCanvas nodes={projectedNodes} edges={projection.edges} selected={selected} onSelect={select} /> : <p className="flex h-80 items-center justify-center p-6 text-sm">No files match these filters. Try a different path or cycle.</p>}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant p-3 text-xs text-on-surface-variant">
-            <span>{projection.nodes.length} of {projection.total} items · expand folders to explore</span>
+            <span>{projection.nodes.length} visible items · folders stay connected while expanded</span>
             {projection.pages > 1 && <div className="flex items-center gap-2"><button className="architecture-button" aria-label="Previous map page" disabled={projection.page === 0} onClick={() => setPage(projection.page - 1)}><ChevronLeft size={14} /></button><span>{projection.page + 1} / {projection.pages}</span><button className="architecture-button" aria-label="Next map page" disabled={projection.page + 1 === projection.pages} onClick={() => setPage(projection.page + 1)}><ChevronRight size={14} /></button></div>}
           </div>
           {projection.hiddenEdges > 0 && <p className="px-4 pb-3 text-xs text-on-surface-variant">{projection.hiddenEdges} connections are outside this view or its display limit. Search or inspect a file to see its relationships.</p>}
-          <details className="border-t border-outline-variant p-4 text-xs"><summary className="cursor-pointer">Browse visible items as a list</summary><ul className="mt-3 grid gap-2 sm:grid-cols-2">{projection.nodes.map((node) => <li key={node.id}><button className="architecture-link break-all text-left" onClick={() => select(node)}>{node.folder ? 'Expand folder: ' : 'Inspect: '}{node.path}</button></li>)}</ul></details>
+          <details className="border-t border-outline-variant p-4 text-xs"><summary className="cursor-pointer">Browse visible items as a list</summary><ul className="mt-3 grid gap-2 sm:grid-cols-2">{projection.nodes.map((node) => <li key={node.id}><button className="architecture-link break-all text-left" onClick={() => select(node)}>{node.folder ? `${node.expanded ? "Collapse" : "Expand"} folder: ` : "Inspect: "}{node.path}</button></li>)}</ul></details>
         </div>
         <NodeInspector graph={graph} node={graph.nodes.find((node) => node.id === selected)} select={setSelected} open={open} analysisId={analysisId} revision={revision} />
       </div>

@@ -8,6 +8,8 @@ import { AnalyzingScreen } from "@/components/analyzing-screen";
 import { Dashboard } from "@/components/dashboard";
 import { LandingPage } from "@/components/landing-page";
 import { useLocalStorage } from "@/hooks/use-local-storage";
+import { computeRepositoryHealth } from "@/lib/repository-health";
+import { requestErrorMessage } from "@/lib/request-error";
 
 interface ChatSession {
   id: string;
@@ -15,12 +17,7 @@ interface ChatSession {
   messages: { from: string; text: string }[];
 }
 
-const INITIAL_MESSAGES = [
-  {
-    from: "AI",
-    text: "Ask me where a feature lives, which files matter, or how this repository is structured.",
-  },
-];
+const INITIAL_MESSAGES: { from: string; text: string }[] = [];
 
 function generateSessionId(): string {
   return `session_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -34,6 +31,31 @@ function makeSession(messages?: { from: string; text: string }[]): ChatSession {
   };
 }
 
+function normalizeGitHubRepositoryInput(input: string): string {
+  const value = input.trim().replace(/^\/+/, "");
+  if (!value) return "";
+
+  if (/^(?:www\.)?github\.com\//i.test(value)) {
+    return `https://${value.replace(/^www\./i, "")}`;
+  }
+
+  if (/^https?:\/\//i.test(value)) {
+    try {
+      const url = new URL(value);
+      if (url.hostname.toLowerCase() === "github.com" || url.hostname.toLowerCase() === "www.github.com") {
+        url.protocol = "https:";
+        url.hostname = "github.com";
+        return url.toString();
+      }
+    } catch {
+      return value;
+    }
+    return value;
+  }
+
+  return `https://github.com/${value}`;
+}
+
 export default function DevLaunchApp() {
   const [appState, setAppState, hydrated] = useLocalStorage<AppState>("appState", "landing");
   const [repoUrl, setRepoUrl] = useState("");
@@ -44,16 +66,23 @@ export default function DevLaunchApp() {
   const [chatInput, setChatInput] = useState("");
   const [chatLoading, setChatLoading] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const didRecoverAppState = useRef(false);
   const [chatSessions, setChatSessions] = useLocalStorage<ChatSession[]>("chatSessions", [makeSession()]);
 
   const activeSession = chatSessions[0];
   const messages = activeSession?.messages ?? INITIAL_MESSAGES;
 
-  function updateActiveMessages(updater: (prev: { from: string; text: string }[]) => { from: string; text: string }[]) {
+  function updateSessionMessages(sessionId: string, updater: (prev: { from: string; text: string }[]) => { from: string; text: string }[]) {
     setChatSessions((prev) => {
-      if (prev.length === 0) return [makeSession(updater([]))];
-      const updated = { ...prev[0], messages: updater(prev[0].messages) };
-      return [updated, ...prev.slice(1)];
+      return prev.map((session) => {
+        if (session.id !== sessionId) return session;
+        const updatedMessages = updater(session.messages);
+        return {
+          ...session,
+          messages: updatedMessages,
+          label: session.label || updatedMessages.find((message) => message.from === "You")?.text.slice(0, 48) || "",
+        };
+      });
     });
   }
 
@@ -79,17 +108,25 @@ export default function DevLaunchApp() {
 
   // Reset stale states on hydration — analyzing can't survive a refresh
   useEffect(() => {
-    if (hydrated) {
-      if (appState === "analyzing") {
-        setAppState("landing");
-      } else if (appState === "dashboard" && !analysisResult) {
-        setAppState("landing");
-      }
+    if (!hydrated || didRecoverAppState.current) return;
+    didRecoverAppState.current = true;
+
+    if (appState === "analyzing") {
+      setAppState("landing");
+    } else if (appState === "dashboard" && !analysisResult) {
+      setAppState("landing");
     }
   }, [hydrated, appState, analysisResult, setAppState]);
 
+  useEffect(() => {
+    if (!hydrated || !analysisResult || analysisResult.healthChecks) return;
+    const readme = analysisResult.repositoryReadmeExcerpt ?? "";
+    const health = computeRepositoryHealth(analysisResult.structure, readme, analysisResult.entryPoints);
+    setAnalysisResult((current) => current?.analysisId === analysisResult.analysisId ? { ...current, ...health } : current);
+  }, [hydrated, analysisResult, setAnalysisResult]);
+
   const startAnalysis = useCallback(async (url?: string) => {
-    const targetUrl = url || repoUrl;
+    const targetUrl = normalizeGitHubRepositoryInput(url || repoUrl);
     if (!targetUrl) return;
 
     if (analysisResult?.analysisId) {
@@ -137,7 +174,7 @@ export default function DevLaunchApp() {
               setAnalysisResult(event.data);
               hasResult = true;
             } else if (event.type === "error") {
-              setAnalysisError(event.message);
+              setAnalysisError(requestErrorMessage(event.message));
             }
           } catch {
             // skip malformed lines
@@ -150,9 +187,11 @@ export default function DevLaunchApp() {
           setAppState("dashboard");
           setActiveView("Overview");
         }, 450);
+      } else {
+        setAnalysisError((current) => current || "The analysis ended without a result. Please retry.");
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Analysis failed";
+      const message = requestErrorMessage(err, "Analysis failed. Please retry.");
       setAnalysisError(message);
     }
   }, [repoUrl, analysisResult, setAppState, setAnalysisResult, setActiveView]);
@@ -190,16 +229,20 @@ export default function DevLaunchApp() {
   async function askQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const question = chatInput.trim();
-    if (!question || !analysisResult) return;
+    if (!question || !analysisResult || chatLoading) return;
+    const sessionId = activeSession?.id;
+    if (!sessionId) return;
+    const history = messages.filter((message) => message.from === "You" || message.from === "AI").slice(-8);
 
-    updateActiveMessages((current) => [
+    updateSessionMessages(sessionId, (current) => [
       ...current,
       { from: "You", text: question },
     ]);
     setChatInput("");
     setChatLoading(true);
 
-    abortRef.current = new AbortController();
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     try {
       const apiKey = localStorage.getItem("devlaunch-gemini-key");
@@ -209,8 +252,8 @@ export default function DevLaunchApp() {
           "Content-Type": "application/json",
           ...(apiKey ? { "x-api-key": apiKey } : {}),
         },
-        body: JSON.stringify({ question }),
-        signal: abortRef.current.signal,
+        body: JSON.stringify({ question, history }),
+        signal: controller.signal,
       });
 
       if (!res.ok) {
@@ -219,13 +262,14 @@ export default function DevLaunchApp() {
       }
 
       const data = await res.json();
-      updateActiveMessages((current) => [
+      updateSessionMessages(sessionId, (current) => [
         ...current,
         { from: "AI", text: data.answer },
       ]);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Chat failed";
-      updateActiveMessages((current) => [
+      if (err instanceof Error && err.name === "AbortError") return;
+      const message = requestErrorMessage(err, "Chat failed. Please retry.");
+      updateSessionMessages(sessionId, (current) => [
         ...current,
         { from: "AI", text: `Error: ${message}` },
       ]);
@@ -252,6 +296,7 @@ export default function DevLaunchApp() {
   if (appState === "analyzing") {
     return (
       <AnalyzingScreen
+        onRetry={() => void startAnalysis()}
         progress={Math.round(((step + 1) / loadingSteps.length) * 100)}
         step={step}
         error={analysisError}

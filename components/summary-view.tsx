@@ -1,104 +1,67 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { Download, RefreshCw, Copy, Sparkles, Lightbulb, Zap, Activity } from "lucide-react";
+import { requestErrorMessage } from "@/lib/request-error";
+
+import { useState } from "react";
+import { Activity, Check, Copy, Download, FileCode2, RefreshCw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { GlassPanel } from "./glass-panel";
+import { MarkdownRenderer } from "./markdown-renderer";
 import type { AnalysisResult } from "@/lib/analysis-types";
+import { REPOSITORY_SUMMARY_VERSION } from "@/lib/analysis-types";
+import { useLocalStorage } from "@/hooks/use-local-storage";
 import jsPDF from "jspdf";
 
-function formatInline(text: string): ReactNode {
-  const parts: ReactNode[] = [];
-  const remaining = text;
-  let key = 0;
-  const regex = /(?:\*\*(.+?)\*\*)|(?:\*(.+?)\*)|(?:`(.+?)`)/g;
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
+type Evidence = { id: string; path: string; start?: number; end?: number };
 
-  while ((match = regex.exec(remaining)) !== null) {
-    if (match.index > lastIndex) {
-      parts.push(remaining.slice(lastIndex, match.index));
+function parseReport(text: string) {
+  const evidence: Evidence[] = [];
+  const body = text.replace(/^### Source files consulted\s*\n([\s\S]*)$/m, (_, section: string) => {
+    for (const line of section.split("\n")) {
+      const match = line.match(/^\s*-\s+\[(S\d+)\]\s+`([^`]+)`\s*$/);
+      if (!match) continue;
+      const source = match[2].match(/^(.*):(\d+)-(\d+)$/);
+      evidence.push({
+        id: match[1],
+        path: source?.[1] ?? match[2],
+        start: source ? Number(source[2]) : undefined,
+        end: source ? Number(source[3]) : undefined,
+      });
     }
-    if (match[1]) {
-      parts.push(<strong key={key++} className="font-bold text-on-surface">{match[1]}</strong>);
-    } else if (match[2]) {
-      parts.push(<em key={key++} className="italic text-on-surface/90">{match[2]}</em>);
-    } else if (match[3]) {
-      parts.push(<code key={key++} className="rounded bg-overlay px-1 py-0.5 font-mono text-xs text-primary">{match[3]}</code>);
-    }
-    lastIndex = regex.lastIndex;
-  }
-  if (lastIndex < remaining.length) {
-    parts.push(remaining.slice(lastIndex));
-  }
-  return parts.length > 0 ? <>{parts}</> : text;
+    return "";
+  }).trim();
+  return { body, evidence };
 }
 
-function formatSummary(text: string) {
-  const lines = text.split("\n").filter(Boolean);
-  const elements: ReactNode[] = [];
-  let listItems: string[] = [];
-
-  function flushList() {
-    if (listItems.length) {
-      elements.push(
-        <ul key={elements.length} className="list-disc space-y-2 pl-5 text-on-surface-variant/90">
-          {listItems.map((item, i) => (
-            <li key={i} className="leading-relaxed">{formatInline(item.replace(/^[-*]\s*/, ""))}</li>
-          ))}
-        </ul>
-      );
-      listItems = [];
-    }
-  }
-
-  for (const line of lines) {
-    if (line.startsWith("- ") || line.startsWith("* ")) {
-      listItems.push(line);
-    } else {
-      flushList();
-      if (line.startsWith("#")) {
-        elements.push(
-          <h4 key={elements.length} className="mb-3 mt-6 text-xl font-bold text-on-surface first:mt-0">
-            {formatInline(line.replace(/^#+\s*/, ""))}
-          </h4>
-        );
-      } else {
-        elements.push(
-          <p key={elements.length} className="leading-relaxed text-on-surface-variant [&:not(:last-child)]:mb-4">
-            {formatInline(line)}
-          </p>
-        );
-      }
-    }
-  }
-  flushList();
-
-  return elements;
-}
-
-export function SummaryView({ analysisResult }: { analysisResult: AnalysisResult }) {
-  const { projectName, languages, insights, statistics } = analysisResult;
-  const [summaryText, setSummaryText] = useState(analysisResult.summary || "");
+export function SummaryView({ analysisResult, openSource }: {
+  analysisResult: AnalysisResult;
+  openSource: (path: string, line?: number) => void;
+}) {
+  const { projectName, languages, insights, statistics, repository } = analysisResult;
+  const summaryCacheKey = `devlaunch:ai-summary:${analysisResult.analysisId}:${analysisResult.snapshot?.revision ?? "no-revision"}:v${REPOSITORY_SUMMARY_VERSION}`;
+  const [summaryText, setSummaryText] = useLocalStorage(summaryCacheKey, analysisResult.summaryVersion === REPOSITORY_SUMMARY_VERSION ? analysisResult.summary : "");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
+  const { body, evidence } = parseReport(summaryText);
+  const frameworks = Object.values(analysisResult.frameworks).filter((value): value is string => Boolean(value));
+  const snapshotFiles = analysisResult.snapshot?.files.length ?? statistics.files;
 
   async function fetchSummary() {
     setLoading(true);
+    setError("");
     try {
       const apiKey = localStorage.getItem("devlaunch-gemini-key");
       const res = await fetch(`/api/v1/analysis/${analysisResult.analysisId}/summary`, {
         method: "POST",
-        headers: {
-          ...(apiKey ? { "x-api-key": apiKey } : {}),
-        },
+        headers: { ...(apiKey ? { "x-api-key": apiKey } : {}) },
       });
-      if (res.ok) {
-        const data = await res.json();
-        setSummaryText(data.summary);
-      }
-    } catch {
-      // keep existing text
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "The analysis report could not be generated.");
+      setSummaryText(data.summary || "");
+    } catch (cause) {
+      setError(requestErrorMessage(cause, "The analysis report could not be generated."));
     } finally {
       setLoading(false);
     }
@@ -106,210 +69,128 @@ export function SummaryView({ analysisResult }: { analysisResult: AnalysisResult
 
   function exportPDF() {
     const pdf = new jsPDF("p", "mm", "a4");
-    const pageWidth = pdf.internal.pageSize.getWidth();
     const margin = 15;
-    const maxWidth = pageWidth - margin * 2;
+    const maxWidth = pdf.internal.pageSize.getWidth() - margin * 2;
     let y = margin;
-
-    function addText(text: string, size: number, bold: boolean) {
+    const addText = (text: string, size: number, bold: boolean) => {
       pdf.setFont("helvetica", bold ? "bold" : "normal");
       pdf.setFontSize(size);
       const lines = pdf.splitTextToSize(text, maxWidth);
-      if (y + lines.length * size * 0.35 > 290) {
-        pdf.addPage();
-        y = margin;
-      }
+      if (y + lines.length * size * 0.4 > 280) { pdf.addPage(); y = margin; }
       pdf.text(lines, margin, y);
       y += lines.length * size * 0.4 + 2;
+    };
+    addText(`${repository?.fullName || projectName} — Repository Analysis`, 18, true);
+    addText(`Generated ${new Date().toLocaleDateString()} · ${snapshotFiles} files · ${statistics.linesOfCode.toLocaleString()} lines`, 9, false);
+    y += 4;
+    for (const line of body.split("\n").filter(Boolean)) {
+      if (/^#{1,3}\s/.test(line)) addText(line.replace(/^#+\s*/, ""), 13, true);
+      else if (/^[-*]\s/.test(line)) addText(`• ${line.replace(/^[-*]\s*/, "")}`, 10, false);
+      else addText(line.replace(/[*`]/g, ""), 10, false);
     }
-
-    // Title
-    pdf.setFont("helvetica", "bold");
-    pdf.setFontSize(24);
-    pdf.setTextColor(30, 30, 30);
-    pdf.text(`${projectName} — Analysis Report`, margin, y);
-    y += 10;
-
-    // Date
-    pdf.setFont("helvetica", "normal");
-    pdf.setFontSize(10);
-    pdf.setTextColor(120, 120, 120);
-    pdf.text(`Generated on ${new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}`, margin, y);
-    y += 8;
-
-    // Stats line
-    pdf.setFontSize(9);
-    pdf.setTextColor(100, 100, 100);
-    const statsLine = `${statistics.files} files · ${statistics.folders} folders · ${statistics.linesOfCode.toLocaleString()} LOC · ${languages.length} languages`;
-    pdf.text(statsLine, margin, y);
-    y += 8;
-
-    // Separator
-    y += 2;
-    pdf.setDrawColor(220, 220, 220);
-    pdf.line(margin, y, margin + maxWidth, y);
-    y += 8;
-
-    // Summary content
-    const lines = summaryText.split("\n").filter(Boolean);
-    for (const line of lines) {
-      if (line.startsWith("### ")) {
-        addText(line.replace("### ", ""), 13, true);
-      } else if (line.startsWith("## ")) {
-        addText(line.replace("## ", ""), 15, true);
-      } else if (line.startsWith("# ")) {
-        addText(line.replace("# ", ""), 17, true);
-      } else if (line.startsWith("- ") || line.startsWith("* ")) {
-        addText(`• ${line.replace(/^[-*]\s*/, "").replace(/\*\*(.+?)\*\*/g, "$1")}`, 10, false);
-      } else {
-        addText(line.replace(/\*\*(.+?)\*\*/g, "$1").replace(/\*(.+?)\*/g, "$1").replace(/`(.+?)`/g, "$1"), 10, false);
-      }
+    if (evidence.length) {
+      addText("Evidence consulted", 13, true);
+      evidence.forEach((item) => addText(`${item.id}  ${item.path}${item.start ? `:${item.start}-${item.end}` : ""}`, 9, false));
     }
-
     pdf.save(`${projectName.replace(/[^a-zA-Z0-9]/g, "_")}_analysis_report.pdf`);
   }
 
-  const allTech = [...languages, ...Object.values(analysisResult.frameworks).filter(Boolean) as string[]];
+  async function copyReport() {
+    await navigator.clipboard.writeText(summaryText);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1800);
+  }
+
+  const scoreRows = [
+    ["Repository health", insights.health],
+    ["Maintainability signals", insights.maintainability],
+    ["Documentation signals", insights.documentation],
+    ["Architecture signals", insights.architecture],
+  ] as const;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col items-start justify-between gap-6 border-b border-outline-variant pb-8 md:flex-row md:items-end">
-        <div className="max-w-2xl">
-          <div className="mb-2 flex items-center gap-2">
-            <Badge variant="default" className="border-outline bg-surface-container-highest uppercase tracking-tighter">
-              AI Generated Analysis
-            </Badge>
+      <header className="flex flex-col justify-between gap-5 border-b border-outline-variant pb-6 sm:flex-row sm:items-end">
+        <div className="max-w-3xl">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <Badge variant="default" className="border-outline bg-surface-container-highest text-overview-ai">Code analysis</Badge>
+            <span className="text-xs text-on-surface-variant">{analysisResult.snapshot ? "Based on scanned source snapshot" : "Based on repository metadata and structure"}</span>
           </div>
-          <h3 className="mb-2 text-5xl font-black text-primary">{projectName}</h3>
-          <p className="text-lg text-on-surface-variant">
-            AI-powered summary generated from repository metadata and structure.
+          <h1 className="text-3xl font-semibold tracking-tight text-on-surface sm:text-4xl">{repository?.fullName || projectName}</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-on-surface-variant">
+            {repository?.description || "GitHub has no repository description. This report interprets the code and project structure to explain what it does."}
           </p>
         </div>
-        <div className="flex gap-3">
-          {summaryText ? (
-            <>
-              <Button variant="outline" onClick={exportPDF}>
-                <Download size={16} />
-                Export PDF
-              </Button>
-              <Button disabled={loading} onClick={fetchSummary}>
-                <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
-                {loading ? "Generating..." : "Regenerate"}
-              </Button>
-            </>
-          ) : (
-            <Button disabled={loading} onClick={fetchSummary}>
-              <Sparkles size={16} className={loading ? "animate-spin" : ""} />
-              {loading ? "Generating..." : "Generate Report"}
-            </Button>
-          )}
+        <div className="flex shrink-0 flex-wrap gap-2">
+          {summaryText && <Button variant="outline" onClick={exportPDF}><Download size={16} />Export PDF</Button>}
+          <Button disabled={loading} onClick={fetchSummary}>
+            {summaryText ? <RefreshCw size={16} className={loading ? "animate-spin" : ""} /> : <Sparkles size={16} className={loading ? "animate-pulse" : ""} />}
+            {loading ? "Analyzing…" : summaryText ? "Regenerate" : "Analyze repository"}
+          </Button>
         </div>
-      </div>
+      </header>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[2fr_1fr]">
-        <GlassPanel className="border border-outline-variant overflow-hidden">
-          <div className="flex items-center justify-between border-b border-outline-variant bg-surface-container-high px-6 py-3">
-            <span className="text-xs font-bold uppercase tracking-widest text-on-surface-variant font-mono">
-              {loading ? "Generating with AI..." : "Generated Report"}
-            </span>
-            {summaryText ? (
-              <Copy
-                size={16}
-                className="cursor-pointer text-on-surface-variant/40 transition-colors hover:text-primary"
-                onClick={() => navigator.clipboard.writeText(summaryText)}
-              />
-            ) : null}
+      <section aria-label="Repository context" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[
+          ["Files in scan", snapshotFiles.toLocaleString()],
+          ["Lines analyzed", statistics.linesOfCode.toLocaleString()],
+          ["Entry points", analysisResult.entryPoints.length.toString()],
+          ["Detected languages", languages.length.toString()],
+        ].map(([label, value]) => (
+          <div key={label} className="rounded-xl border border-outline-variant bg-surface-container-low p-4">
+            <div className="text-2xl font-semibold tabular-nums text-on-surface">{value}</div>
+            <div className="mt-1 text-xs text-on-surface-variant">{label}</div>
           </div>
-          <div className="p-8">
-            {loading && !summaryText ? (
-              <div className="flex flex-col items-center justify-center py-16 text-on-surface-variant/60">
-                <Sparkles size={32} className="mb-4 animate-pulse" />
-                <p className="text-sm font-mono">Reading repository context and generating analysis...</p>
-              </div>
-            ) : summaryText ? (
-              <div className="prose-custom space-y-1">
-                {formatSummary(summaryText)}
-              </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center py-16 text-on-surface-variant/40">
-                <p className="text-sm font-mono">Click &quot;Regenerate&quot; to generate the AI summary.</p>
+        ))}
+      </section>
+
+      {error && <div role="alert" className="rounded-lg border border-overview-attention/40 bg-overview-attention/10 px-4 py-3 text-sm text-on-surface">{error}</div>}
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.8fr)_minmax(280px,0.8fr)]">
+        <GlassPanel className="overflow-hidden border border-outline-variant">
+          <div className="flex items-center justify-between gap-3 border-b border-outline-variant bg-surface-container-low px-5 py-3">
+            <div>
+              <div className="text-sm font-medium text-on-surface">Repository analysis</div>
+              <div className="mt-0.5 text-xs text-on-surface-variant">{loading ? "Reading source and preparing findings…" : summaryText ? "Interpretation generated from the available repository context" : "Generate a report grounded in the scanned repository"}</div>
+            </div>
+            {summaryText && <button type="button" onClick={copyReport} aria-label="Copy report" className="rounded-md p-2 text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface">{copied ? <Check size={16} /> : <Copy size={16} />}</button>}
+          </div>
+          <div className="p-5 sm:p-7">
+            {summaryText ? <MarkdownRenderer text={body} /> : (
+              <div className="flex min-h-56 flex-col items-center justify-center text-center">
+                {loading ? <Sparkles size={24} className="mb-3 animate-pulse text-overview-ai" /> : <FileCode2 size={26} className="mb-3 text-overview-source" />}
+                <p className="max-w-md text-sm leading-relaxed text-on-surface-variant">{loading ? "Tracing project purpose, important modules, and how the pieces connect." : "Ask Reporbit to explain the project’s purpose, key modules, important flows, and notable implementation details."}</p>
               </div>
             )}
           </div>
         </GlassPanel>
 
-        <div className="space-y-6">
-          <GlassPanel className="border border-outline-variant p-6">
-            <div className="mb-6 flex items-center justify-between">
-              <h5 className="flex items-center gap-2 text-xl font-bold text-on-surface">
-                <Lightbulb size={20} className="text-primary" />
-                Insights
-              </h5>
-              <Badge variant="inverse">AI</Badge>
-            </div>
+        <aside className="space-y-5">
+          <GlassPanel className="border border-outline-variant p-5">
+            <div className="mb-4 flex items-center gap-2"><Activity size={17} className="text-overview-ai" /><h2 className="text-sm font-semibold text-on-surface">Repository signals</h2></div>
+            <p className="mb-4 text-xs leading-relaxed text-on-surface-variant">Static indicators from repository structure and metadata. These are not AI judgments or a substitute for code review.</p>
             <div className="space-y-4">
-              {[
-                ["Health Score", `Rated at ${insights.health}/100 based on structural analysis`],
-                ["Maintainability", `Scored ${insights.maintainability}/100 — reflects code organization`],
-                ["Documentation", `At ${insights.documentation}/100 — based on comments and README presence`],
-              ].map(([title, desc]) => (
-                <div key={title} className="group cursor-pointer">
-                  <div className="flex gap-3">
-                    <div className="mt-1 flex size-6 shrink-0 items-center justify-center rounded-full border border-primary/30 bg-primary/20">
-                      <Zap size={14} className="text-primary" />
-                    </div>
-                    <div>
-                      <div className="font-bold text-on-surface transition-colors group-hover:text-primary">{title}</div>
-                      <p className="text-sm text-on-surface-variant/70">{desc}</p>
-                    </div>
-                  </div>
-                </div>
-              ))}
+              {scoreRows.map(([label, score]) => <div key={label}>
+                <div className="mb-1.5 flex justify-between gap-3 text-xs"><span className="text-on-surface-variant">{label}</span><span className="font-medium tabular-nums text-on-surface">{score}/100</span></div>
+                <div className="h-1.5 rounded-full bg-surface-container-highest"><div className="h-full rounded-full bg-overview-ai" style={{ width: `${Math.max(0, Math.min(100, score))}%` }} /></div>
+              </div>)}
             </div>
           </GlassPanel>
 
-          <GlassPanel className="border border-outline-variant p-6">
-            <h5 className="mb-4 text-xs font-bold uppercase tracking-widest text-on-surface-variant font-mono">
-              Detected Tech Stack
-            </h5>
-            <div className="flex flex-wrap gap-2">
-              {allTech.slice(0, 12).map((tech) => (
-                <span
-                  key={tech}
-                  className="rounded-full border border-outline bg-surface-container-highest px-3 py-1 text-xs text-primary font-mono"
-                >
-                  {tech}
-                </span>
-              ))}
+          <GlassPanel className="border border-outline-variant p-5">
+            <h2 className="mb-3 text-sm font-semibold text-on-surface">Detected stack</h2>
+            <div className="space-y-3">
+              {[...frameworks, ...languages].length ? [...frameworks, ...languages].map((item) => <span key={item} className="mr-1.5 mb-1.5 inline-flex rounded-full border border-outline-variant bg-surface-container-low px-2.5 py-1 text-xs text-on-surface-variant">{item}</span>) : <p className="text-xs text-on-surface-variant">No frameworks or languages were detected.</p>}
             </div>
+            {analysisResult.entryPoints.length > 0 && <div className="mt-4 border-t border-outline-variant pt-3"><div className="mb-2 text-xs font-medium text-on-surface-variant">Likely entry points</div><div className="space-y-1.5">{analysisResult.entryPoints.slice(0, 5).map((path) => <button key={path} onClick={() => openSource(path)} className="block max-w-full truncate text-left font-mono text-xs text-overview-source hover:underline">{path}</button>)}</div></div>}
           </GlassPanel>
 
-          <GlassPanel className="relative overflow-hidden border border-outline-variant p-6">
-            <div className="absolute -bottom-4 -right-4 opacity-5">
-              <Activity size={120} />
-            </div>
-            <h5 className="mb-4 text-xs font-bold uppercase tracking-widest text-on-surface-variant font-mono">
-              Repository Stats
-            </h5>
-            <div className="space-y-4">
-              {[
-                ["Files", `${statistics.files}`],
-                ["Lines of Code", `${statistics.linesOfCode.toLocaleString()}`],
-                ["Languages", `${languages.length}`],
-              ].map(([label, value]) => (
-                <div key={label}>
-                  <div className="mb-2 flex justify-between text-xs">
-                    <span>{label}</span>
-                    <span className="text-primary font-bold">{value}</span>
-                  </div>
-                  <div className="h-1.5 w-full rounded-full bg-surface-container-highest">
-                    <div className="h-full rounded-full bg-primary" style={{ width: `${Math.min(100, (statistics.files > 0 ? parseInt(value.replace(/\D/g, "")) || 100 : 50))}%` }} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </GlassPanel>
-        </div>
+          {evidence.length > 0 && <GlassPanel className="border border-outline-variant p-5">
+            <div className="mb-3 flex items-center justify-between"><h2 className="text-sm font-semibold text-on-surface">Evidence consulted</h2><span className="text-xs text-on-surface-variant">{evidence.length} files</span></div>
+            <p className="mb-3 text-xs leading-relaxed text-on-surface-variant">Open a cited source in Project Structure to inspect the implementation behind the report.</p>
+            <div className="space-y-1.5">{evidence.map((item) => <button key={`${item.id}-${item.path}`} onClick={() => openSource(item.path, item.start)} className="flex w-full items-start gap-2 rounded-md px-2 py-2 text-left hover:bg-surface-container-low"><span className="mt-0.5 shrink-0 rounded bg-overview-source/10 px-1.5 py-0.5 text-[10px] font-medium text-overview-source">{item.id}</span><span className="min-w-0"><span className="block truncate font-mono text-xs text-on-surface">{item.path}</span>{item.start && <span className="text-[10px] text-on-surface-variant">Lines {item.start}–{item.end}</span>}</span></button>)}</div>
+          </GlassPanel>}
+        </aside>
       </div>
     </div>
   );
