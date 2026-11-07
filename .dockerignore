@@ -1,0 +1,16 @@
+node_modules
+.next
+.next-*
+.git
+.env*
+.aws
+.codex
+.agents
+.architecture-worker
+packages/architecture-core/dist
+temp
+test-results
+playwright-report
+devlaunch-design
+*.pdf
+*.tsbuildinfo

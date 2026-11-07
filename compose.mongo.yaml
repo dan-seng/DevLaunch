@@ -1,0 +1,24 @@
+services:
+  mongodb:
+    image: mongo:7.0
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "127.0.0.1:27018:27017"
+    volumes:
+      - mongo_dev:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand({ping:1})"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+  mongo-init:
+    image: mongo:7.0
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    volumes:
+      - ./infrastructure/mongodb/init-replica.js:/init-replica.js:ro
+    entrypoint: ["mongosh", "--host", "mongodb:27017", "--quiet", "/init-replica.js"]
+    restart: "no"
+volumes:
+  mongo_dev:
