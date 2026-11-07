@@ -10,7 +10,9 @@ import { repositoryIndexService } from "./repositoryIndex.service";
 import { generateSummary, chatWithRepo, generateReadme, explainArchitectureNode as generateArchitectureExplanation } from "./ai.service";
 import { analyzePullRequestImpact, findPotentialImpact, type SourceLocation } from "@devlaunch/architecture-core";
 import { fetchPublicPullRequestDiff } from "./github.service";
-import type { AnalysisResult, FileNode, Insights } from "@/lib/analysis-types";
+import { REPOSITORY_SUMMARY_VERSION, type AnalysisResult, type FileNode } from "../lib/analysis-types";
+import { computeRepositoryHealth } from "../lib/repository-health";
+import { isRepositoryEvidencePath } from "../lib/repository-evidence";
 
 const ANALYSIS_STORE = new Map<string, AnalysisResult>();
 
@@ -49,6 +51,8 @@ function setInStore(analysisId: string, data: AnalysisResult) {
 
 export interface ContextFile {
   projectName: string;
+  repositoryDescription?: string;
+  readmeExcerpt?: string;
   languages: string[];
   languageDistribution: { name: string; weight: number }[];
   frameworks: Record<string, string | null>;
@@ -58,6 +62,13 @@ export interface ContextFile {
   topFolders: string[];
   entryPoints: string[];
   dependencies: string[];
+}
+
+interface RetrievedRepositoryEvidence {
+  path: string;
+  startLine: number;
+  endLine: number;
+  content: string;
 }
 
 function generateId(): string {
@@ -90,9 +101,15 @@ function findEntryPoints(rootPath: string): string[] {
   const entries: string[] = [];
   const patterns = [
     "package.json", "main.ts", "main.js", "index.ts", "index.js",
-    "app/page.tsx", "app/page.jsx", "src/main.ts", "src/main.js",
-    "src/index.ts", "src/index.js", "manage.py", "Application.java",
-    "main.py", "main.go", "main.rs", "lib/main.dart",
+    "app/page.tsx", "app/page.jsx", "app/layout.tsx", "app/layout.jsx",
+    "src/App.tsx", "src/App.jsx", "src/app.tsx", "src/app.jsx",
+    "src/main.ts", "src/main.js", "src/main.tsx", "src/main.jsx",
+    "src/index.ts", "src/index.js", "src/index.tsx", "src/index.jsx",
+    "pages/index.tsx", "pages/index.jsx", "pages/index.js",
+    "server.ts", "server.js", "src/server.ts", "src/server.js",
+    "app.ts", "app.js", "app.py", "src/app.py", "main.py", "manage.py",
+    "main.go", "cmd/main.go", "main.rs", "src/lib.rs", "lib/main.dart",
+    "Application.java", "bin/cli.js", "bin/index.js", "index.html",
   ];
 
   for (const pattern of patterns) {
@@ -120,53 +137,6 @@ function findDependencies(rootPath: string): string[] {
   return deps.slice(0, 50);
 }
 
-function computeInsights(structure: FileNode[], deps: string[]): Insights {
-  const { files, folders } = countFiles(structure);
-
-  let hasTests = false;
-  let hasReadme = false;
-  const walk = (nodes: FileNode[]) => {
-    for (const n of nodes) {
-      if (n.type === "file") {
-        const lower = n.name.toLowerCase();
-        if (/\.(test|spec|e2e)\./.test(lower) || lower.includes("__tests__") || lower === "jest.config" || lower === "vitest.config") hasTests = true;
-        if (/^readme/i.test(lower)) hasReadme = true;
-      }
-      if (n.children) walk(n.children);
-    }
-  };
-  walk(structure);
-
-  const health = Math.min(100, Math.max(10, Math.round(
-    50
-    + (hasReadme ? 15 : -10)
-    + (hasTests ? 15 : -10)
-    + (files >= 5 && files <= 100 ? 15 : files < 3 ? -15 : 5)
-    + (folders >= 2 ? 5 : -5)
-    + (deps.length >= 3 && deps.length <= 30 ? 10 : deps.length > 50 ? -10 : deps.length > 0 ? 3 : -10)
-  )));
-
-  const maintainability = Math.min(100, Math.max(10, Math.round(
-    health
-    + (hasTests ? 10 : -10)
-    + (deps.length <= 30 ? 5 : -10)
-    + (files >= 3 && files <= 200 ? 5 : -10)
-  )));
-
-  const documentation = Math.min(100, Math.max(10,
-    hasReadme ? Math.round(health * 0.85) : Math.round(health * 0.35)
-  ));
-
-  const architecture = Math.min(100, Math.max(10, Math.round(
-    health
-    + (folders >= 2 ? 5 : -5)
-    + (deps.length <= 30 ? 5 : -5)
-    + (files >= 3 && files <= 150 ? 5 : -5)
-  )));
-
-  return { health, maintainability, documentation, architecture };
-}
-
 function collectFilePaths(nodes: FileNode[], paths: string[]) {
   for (const node of nodes) {
     if (node.type === "file") {
@@ -174,6 +144,81 @@ function collectFilePaths(nodes: FileNode[], paths: string[]) {
     }
     if (node.children) collectFilePaths(node.children, paths);
   }
+}
+
+function ensureRepositoryIndex(analysisId: string, analysis: AnalysisResult) {
+  if (repositoryIndexService.hasIndex(analysisId)) return;
+  const paths: string[] = [];
+  collectFilePaths(analysis.structure, paths);
+  repositoryIndexService.buildIndex(analysisId, paths.map((path) => ({ path, content: readAnalysisFile(analysis, path) })));
+}
+
+function getRepresentativePaths(analysis: AnalysisResult): string[] {
+  const paths: string[] = [];
+  collectFilePaths(analysis.structure, paths);
+  const entryPoints = new Set(analysis.entryPoints.map((path) => path.toLowerCase()));
+  const ranked = paths.filter(isRepositoryEvidencePath).map((path) => {
+    const lower = path.toLowerCase();
+    const base = lower.split("/").pop() ?? lower;
+    let score = 0;
+    if (entryPoints.has(lower)) score += 12;
+    if (/(^|\/)readme(?:\.[^/]*)?$/.test(lower)) score += 9;
+    if (["package.json", "pyproject.toml", "go.mod", "cargo.toml", "composer.json"].includes(base)) score += 5;
+    if (/^(tsconfig|jsconfig|next\.config|vite\.config|dockerfile|compose\.)/.test(base)) score += 4;
+    if (/^(app|main|index|server|client)\./.test(base)) score += 5;
+    if (/^(page|layout|route|controller|router|service)\./.test(base)) score += 4;
+    if (/(^|\/)(__tests__|tests?|specs?)(\/|\.|$)/.test(lower) || /\.(test|spec|e2e)\./.test(base)) score += 2;
+    if (/(^|\/)(auth|database|db|models?|middleware)(\/|\.|$)/.test(lower)) score += 2;
+    if (/\/(app|src|server|api|routes|controllers|services)\//.test(`/${lower}`)) score += 2;
+    return { path, score };
+  });
+  const sorted = ranked.sort((a, b) => b.score - a.score || a.path.length - b.path.length || a.path.localeCompare(b.path));
+  const selected = new Set<string>();
+  const addGroup = (matches: (path: string) => boolean, limit: number) => {
+    for (const item of sorted.filter(({ path }) => matches(path)).slice(0, limit)) selected.add(item.path);
+  };
+  addGroup((path) => entryPoints.has(path.toLowerCase()), 5);
+  addGroup((path) => /(^|\/)readme(?:\.[^/]*)?$/i.test(path), 1);
+  addGroup((path) => /(^|\/)(package\.json|pyproject\.toml|go\.mod|cargo\.toml|composer\.json|tsconfig(?:\.\w+)?\.json|next\.config\.|vite\.config\.)$/i.test(path), 3);
+  addGroup((path) => /(^|\/)(page|layout|route|controller|router|service)\.[^/]+$/i.test(path), 4);
+  addGroup((path) => /(^|\/)(__tests__|tests?|specs?)(\/|\.|$)/i.test(path) || /\.(test|spec|e2e)\./i.test(path), 2);
+  addGroup((path) => /(^|\/)(auth|database|db|models?|middleware)(\/|\.|$)/i.test(path), 2);
+  for (const item of sorted) {
+    if (selected.size >= 14) break;
+    selected.add(item.path);
+  }
+  return [...selected].slice(0, 14);
+}
+
+function readRepositoryEvidence(
+  analysis: AnalysisResult,
+  refs: { path: string; startLine: number; endLine: number }[],
+  maxCharacters: number,
+): RetrievedRepositoryEvidence[] {
+  const evidence: RetrievedRepositoryEvidence[] = [];
+  const seen = new Set<string>();
+  let remaining = maxCharacters;
+  for (const ref of refs) {
+    if (remaining <= 0) break;
+    const key = `${ref.path}:${ref.startLine}-${ref.endLine}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const source = readAnalysisFile(analysis, ref.path);
+    if (source === null) continue;
+    const lines = source.split(/\r?\n/);
+    const excerpt: string[] = [];
+    let endLine = ref.startLine - 1;
+    for (let lineNumber = ref.startLine; lineNumber <= Math.min(ref.endLine, lines.length); lineNumber++) {
+      const line = `${lineNumber}: ${lines[lineNumber - 1].slice(0, 500)}`;
+      if (line.length + 1 > remaining && excerpt.length) break;
+      excerpt.push(line.slice(0, Math.max(0, remaining - 1)));
+      remaining -= excerpt[excerpt.length - 1].length + 1;
+      endLine = lineNumber;
+      if (remaining <= 0 || line.length > maxCharacters) break;
+    }
+    if (excerpt.length) evidence.push({ path: ref.path, startLine: ref.startLine, endLine, content: excerpt.join("\n") });
+  }
+  return evidence;
 }
 
 function collectFileContents(rootPath: string, nodes: FileNode[]): { path: string; content: string | null }[] {
@@ -229,16 +274,20 @@ export async function analyzeRepository(
   const dependencies = findDependencies(repoPath);
 
   onProgress?.(4);
-  const insights = computeInsights(structure, dependencies);
-  const topFolders = getTopFolders(structure);
+  const allFiles = collectFileContents(repoPath, structure);
+  repositoryIndexService.buildIndex(analysisId, allFiles);
 
   onProgress?.(5);
-  const allFiles = collectFileContents(repoPath, structure);
-  repositoryIndexService.buildIndex(allFiles);
+  const readmeContent = allFiles.find(({ path }) => /(^|\/)readme(?:\.[^/]*)?$/i.test(path))?.content ?? "";
+  const readmeExcerpt = readmeContent.slice(0, 6000);
+  const { insights, healthChecks } = computeRepositoryHealth(structure, readmeContent, entryPoints);
+  const topFolders = getTopFolders(structure);
 
   // save context file for on-demand AI report generation
   const context: ContextFile = {
     projectName: repoMeta.name,
+    repositoryDescription: repoMeta.description,
+    readmeExcerpt,
     languages,
     languageDistribution,
     frameworks: { ...frameworks },
@@ -254,6 +303,8 @@ export async function analyzeRepository(
   const result: AnalysisResult = {
     analysisId,
     projectName: repoMeta.name,
+    repository: repoMeta,
+    repositoryReadmeExcerpt: readmeExcerpt,
     summary: "",
     readme: "",
     frameworks,
@@ -267,6 +318,7 @@ export async function analyzeRepository(
     },
     structure,
     insights,
+    healthChecks,
     dependencies,
     entryPoints,
     repoPath,
@@ -393,6 +445,7 @@ export async function analyzeArchitecturePullRequest(
 export function deleteAnalysis(analysisId: string) {
   if (!isAnalysisId(analysisId)) return;
   architectureJobs.cancel(analysisId);
+  repositoryIndexService.deleteIndex(analysisId);
   ANALYSIS_STORE.delete(analysisId);
   deleteRepository(join(TEMP_BASE, analysisId));
 }
@@ -434,45 +487,39 @@ export async function askQuestion(
   analysisId: string,
   question: string,
   apiKey?: string,
+  history: { from: "You" | "AI"; text: string }[] = [],
 ): Promise<string> {
   const analysis = getFromStore(analysisId);
   if (!analysis) throw new Error("Analysis session expired or not found. Please re-scan the repository.");
 
-  // find relevant files via index
-  const relevantPaths = repositoryIndexService.query(question);
-
-  const contextFiles: { path: string; content: string }[] = [];
-  for (const filePath of relevantPaths) {
-    const content = readAnalysisFile(analysis, filePath);
-    if (content) {
-      contextFiles.push({ path: filePath, content });
-    }
+  ensureRepositoryIndex(analysisId, analysis);
+  const broadRepositoryQuestion = /\b(overview|summari[sz]e|tell me about|what does|what is (?:this|the)|purpose|architecture|main features|capabilities|how (?:does|is|do) (?:this |the )?(?:repo|repository|project|app|codebase)|explain (?:how|what|this|the) (?:this |the )?(?:repo|repository|project|app|codebase))\b/i.test(question);
+  const retrievalQuery = [...history.filter((turn) => turn.from === "You").slice(-2).map((turn) => turn.text), question].join("\n");
+  const refs = repositoryIndexService.query(analysisId, retrievalQuery, {
+    limit: 12,
+    ...(broadRepositoryQuestion ? { preferredPaths: getRepresentativePaths(analysis) } : {}),
+  });
+  const evidence = readRepositoryEvidence(analysis, refs, 24000);
+  if (!evidence.length) {
+    return "I couldn't find matching source evidence in this repository snapshot. Try naming a feature, route, file, or symbol so I can search the relevant code.";
   }
 
-  // If no files matched the keyword query, fall back to first N files
-  if (contextFiles.length === 0) {
-    const allPaths: string[] = [];
-    collectFilePaths(analysis.structure, allPaths);
-    for (const filePath of allPaths.slice(0, 10)) {
-      const content = readAnalysisFile(analysis, filePath);
-      if (content) {
-        contextFiles.push({ path: filePath, content });
-      }
-    }
-  }
-
-  return chatWithRepo(question, contextFiles, {
+  return chatWithRepo(question, evidence, {
     projectName: analysis.projectName,
+    repositoryDescription: analysis.repository?.description ?? "",
     languages: analysis.languages,
     frameworks: analysis.frameworks,
-  }, apiKey);
+    snapshotPartial: analysis.snapshot?.partial ?? false,
+  }, apiKey, history);
 }
 
 export async function generateSummaryForAnalysis(analysisId: string, apiKey?: string): Promise<string> {
   const analysis = getFromStore(analysisId);
   if (!analysis) throw new Error("Analysis session expired or not found. Please re-scan the repository.");
 
-  if (analysis.summary) return analysis.summary;
+  if (analysis.summary && analysis.summaryVersion === REPOSITORY_SUMMARY_VERSION) return analysis.summary;
+
+  ensureRepositoryIndex(analysisId, analysis);
 
   const contextPath = analysis.snapshot
     ? join(TEMP_BASE, analysisId, "context.json")
@@ -483,6 +530,8 @@ export async function generateSummaryForAnalysis(analysisId: string, apiKey?: st
   } catch {
     context = {
       projectName: analysis.projectName,
+      repositoryDescription: analysis.repository?.description ?? "",
+      readmeExcerpt: "",
       languages: analysis.languages,
       languageDistribution: analysis.languageDistribution,
       frameworks: analysis.frameworks,
@@ -495,8 +544,17 @@ export async function generateSummaryForAnalysis(analysisId: string, apiKey?: st
     };
   }
 
-  const summary = await generateSummary(context, apiKey);
+  const repositoryEvidence = readRepositoryEvidence(
+    analysis,
+    repositoryIndexService.query(analysisId, "project purpose main user workflow implemented features architecture entry points routes services data storage and authentication", {
+      limit: 12,
+      preferredPaths: getRepresentativePaths(analysis),
+    }),
+    26000,
+  );
+  const summary = await generateSummary({ ...context, repositoryEvidence }, apiKey);
   analysis.summary = summary;
+  analysis.summaryVersion = REPOSITORY_SUMMARY_VERSION;
   setInStore(analysisId, analysis);
   return summary;
 }

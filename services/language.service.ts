@@ -50,3 +50,18 @@ export function detectLanguages(files: string[]): { name: string; weight: number
     .sort((a, b) => b[1] - a[1])
     .map(([name, weight]) => ({ name, weight }));
 }
+
+export function countLanguageFiles(files: string[]): { name: string; count: number }[] {
+  const counts = new Map<string, number>();
+
+  for (const file of files) {
+    const dotIndex = file.lastIndexOf(".");
+    if (dotIndex === -1) continue;
+    const language = EXTENSION_MAP[file.slice(dotIndex).toLowerCase()]?.language;
+    if (language) counts.set(language, (counts.get(language) ?? 0) + 1);
+  }
+
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, count]) => ({ name, count }));
+}
