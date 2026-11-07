@@ -13,6 +13,9 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    ".next-*/**",
+    "playwright-report/**",
+    "test-results/**",
     ".architecture-worker/**",
     "packages/architecture-core/dist/**",
     "temp/**",

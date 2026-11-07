@@ -10,6 +10,7 @@ const architectureWorkerFiles = [
 ];
 
 const nextConfig: NextConfig = {
+  distDir: process.env.DEVLAUNCH_DIST_DIR || ".next",
   images: {
     remotePatterns: [{ protocol: "https", hostname: "cdn.simpleicons.org", pathname: "/**" }],
   },

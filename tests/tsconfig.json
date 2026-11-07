@@ -10,6 +10,7 @@
   },
   "include": [
     "../services/analysis.service.ts",
+    "../lib/request-error.ts",
     "../lib/architecture/**/*.ts"
   ],
   "exclude": [

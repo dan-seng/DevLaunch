@@ -10,7 +10,7 @@ try {
     : core;
   if (compile.status !== 0) process.exitCode = compile.status || 1;
   else {
-    for (const file of ['tests/snapshot.test.cjs', 'tests/architecture.test.cjs', 'tests/architecture-jobs.test.cjs']) {
+    for (const file of ['tests/repository-evidence.test.cjs', 'tests/repository-health.test.cjs', 'tests/request-error.test.cjs', 'tests/snapshot.test.cjs', 'tests/architecture.test.cjs', 'tests/architecture-jobs.test.cjs']) {
       const run = spawnSync(process.execPath, [file], {
         stdio: 'inherit', env: { ...process.env, TEST_OUTPUT: output, NODE_PATH: join(process.cwd(), 'node_modules') },
       });
