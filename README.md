@@ -10,7 +10,7 @@ Run `npm run evaluate` for the offline, versioned retrieval/architecture baselin
 
 [Phase 1 MongoDB setup](docs/phase-1-mongodb.md) covers local replica-set startup,
 validated metadata, migrations, readiness, and isolated database tests. The current
-analysis UI remains on its existing temporary store until the persistence phase.
+analysis UI remains on its existing temporary store until the persistence phase. 
 
 Run `npm test` for unit/integration tests and `npm run test:e2e` for mocked browser
 flows after installing Chromium with `npx playwright install chromium`.

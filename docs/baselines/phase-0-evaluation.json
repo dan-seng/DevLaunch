@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "datasetVersion": "v1",
+  "generatedAt": "2026-11-01T13:11:08.556Z",
+  "runtime": "v22.22.1",
+  "analyzerVersion": "1.0.7",
+  "frameworkVersion": "16.4.3",
+  "compilerVersion": "5.9.3",
+  "passed": true,
+  "fixtures": [
+    {
+      "fixture": "next-app",
+      "status": "partial",
+      "files": 9,
+      "routes": 2,
+      "cycles": 1,
+      "architectureMs": 138.395,
+      "queries": [
+        {
+          "recallAt5": 1,
+          "evidenceRangeValidity": 1,
+          "retrievedChunks": 5,
+          "retrievalMs": 1.519
+        },
+        {
+          "recallAt5": 1,
+          "evidenceRangeValidity": 1,
+          "retrievedChunks": 5,
+          "retrievalMs": 1.267
+        }
+      ]
+    },
+    {
+      "fixture": "partial-app",
+      "status": "partial",
+      "files": 2,
+      "routes": 0,
+      "cycles": 0,
+      "architectureMs": 7.948,
+      "queries": [
+        {
+          "recallAt5": 1,
+          "evidenceRangeValidity": 1,
+          "retrievedChunks": 1,
+          "retrievalMs": 0.15
+        }
+      ]
+    },
+    {
+      "fixture": "python-app",
+      "status": "unsupported",
+      "files": 3,
+      "routes": 0,
+      "cycles": 0,
+      "architectureMs": 0.21,
+      "queries": [
+        {
+          "recallAt5": 1,
+          "evidenceRangeValidity": 1,
+          "retrievedChunks": 3,
+          "retrievalMs": 0.05
+        }
+      ]
+    }
+  ],
+  "peakObservedRssBytes": 115109888,
+  "memoryMeasurement": "Observed evaluation-process RSS, excluding compiler child processes; not a sampled peak or production capacity test.",
+  "ai": {
+    "providerCalls": 0,
+    "tokens": null,
+    "cost": null,
+    "answerAccuracy": null,
+    "note": "Offline evaluation. No provider called; AI answer accuracy, token usage and cost are not measured."
+  }
+}

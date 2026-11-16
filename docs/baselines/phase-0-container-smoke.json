@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-01T13:18:55.868Z",
+  "passed": true,
+  "analysisId": "analysis_1793539127115_otdd10",
+  "repository": "octocat/Hello-World",
+  "revision": "7fd1a60b01f91b314f59955a4e4d4e80d8edf11d",
+  "snapshotFiles": 1,
+  "snapshotPartial": false,
+  "architectureStatus": "unsupported",
+  "durationMs": 9507.609,
+  "aiProviderCalls": 0
+}
