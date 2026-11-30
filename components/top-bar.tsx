@@ -2,6 +2,7 @@
 
 import { Menu, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { UserMenu } from "@/components/user-menu";
 
 export function TopBar({
   onNewScan,
@@ -21,11 +22,12 @@ export function TopBar({
         </button>
       </div>
       <div className="flex items-center gap-3">
-        <div className="mx-1 h-5 w-px bg-outline-variant" />
         <Button variant="ghost" size="sm" onClick={onNewScan} className="text-xs">
           <RefreshCw size={13} />
           New Scan
         </Button>
+        <div className="mx-1 h-5 w-px bg-outline-variant" />
+        <UserMenu variant="workspace" />
       </div>
     </header>
   );
