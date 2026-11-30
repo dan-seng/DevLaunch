@@ -1,0 +1,61 @@
+name: Checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  mongodb:
+    runs-on: ubuntu-22.04
+    env:
+      MONGODB_URI: mongodb://127.0.0.1:27018/?replicaSet=rs0&directConnection=true
+      MONGODB_DATABASE: reporbit_ci
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: docker compose -p devlaunch-db -f compose.mongo.yaml up -d
+      - run: docker compose -p devlaunch-db -f compose.mongo.yaml wait mongo-init
+      - run: npm run test:db
+        env:
+          MONGODB_TEST_URI: mongodb://127.0.0.1:27018/?replicaSet=rs0&directConnection=true
+      - run: npm run db:migrate -- --apply
+      - run: npm run build
+      - run: npm run smoke:db
+      - if: always()
+        run: docker compose -p devlaunch-db -f compose.mongo.yaml logs --tail 50
+      - if: always()
+        run: docker compose -p devlaunch-db -f compose.mongo.yaml down
+  dependency-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm audit --audit-level=high
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run evaluate
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - run: npm run build

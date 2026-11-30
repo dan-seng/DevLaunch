@@ -4,7 +4,7 @@ import { Check, RefreshCw, ArrowLeft } from "lucide-react"
 import { LogoMark } from "./logo-mark"
 import { loadingSteps } from "@/data/loading-steps"
 
-export function AnalyzingScreen({ progress, step, error, onCancel }: { progress: number; step: number; error?: string; onCancel?: () => void }) {
+export function AnalyzingScreen({ progress, step, error, onCancel, onRetry }: { progress: number; step: number; error?: string; onCancel?: () => void; onRetry?: () => void }) {
   return (
     <main className="grid min-h-screen place-items-center overflow-hidden bg-background px-4 text-on-surface">
       <div className="absolute left-[-10%] top-[-10%] size-[40%] rounded-full bg-overlay blur-[120px]" />
@@ -26,14 +26,14 @@ export function AnalyzingScreen({ progress, step, error, onCancel }: { progress:
           <div className="flex items-end justify-between border-b border-outline-variant bg-surface-container-high/60 p-5">
             <div>
               <span className="text-xs uppercase tracking-widest text-on-surface-variant font-mono">Operation Status</span>
-              <h2 className="text-2xl font-bold text-on-surface">Analyzing Project...</h2>
+              <h2 className="text-2xl font-bold text-on-surface">{error ? "Analysis stopped" : "Analyzing Project..."}</h2>
             </div>
             <span className="text-2xl font-black text-on-surface">{progress}%</span>
           </div>
           <div className="space-y-5 p-6">
             {loadingSteps.map((label, index) => {
               const complete = index < step;
-              const active = index === step;
+              const active = index === step && !error;
               return (
                 <div key={label} className="flex items-center gap-4">
                   <div className="flex size-6 items-center justify-center">
@@ -73,8 +73,9 @@ export function AnalyzingScreen({ progress, step, error, onCancel }: { progress:
           </div>
         </div>
         {error ? (
-          <div className="mt-6 rounded-lg border border-error/30 bg-error/10 p-4 text-center text-sm text-error">
-            {error}
+          <div role="alert" aria-label="Analysis error" className="mt-6 rounded-lg border border-error/30 bg-error/10 p-4 text-center text-sm text-error">
+            <p>{error}</p>
+            {onRetry && <button type="button" onClick={onRetry} className="mx-auto mt-3 flex items-center gap-2 rounded-lg border border-outline-variant px-3 py-2 text-on-surface"><RefreshCw size={14} />Retry analysis</button>}
           </div>
         ) : null}
       </div>

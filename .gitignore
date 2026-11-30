@@ -15,6 +15,10 @@
 
 # next.js
 /.next/
+/.next-e2e/
+/.next-verify/
+/playwright-report/
+/test-results/
 /out/
 
 # production
@@ -32,6 +36,7 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.mongodb.example
 
 # vercel
 .vercel
@@ -46,3 +51,7 @@ devlaunch-design/
 
 # temp cloned repos
 /temp/
+
+# Compiled Node architecture worker
+/.architecture-worker/
+/packages/architecture-core/dist/

@@ -1,8 +1,8 @@
 export const loadingSteps = [
   "Validating Repository",
-  "Cloning Repository",
+  "Fetching Repository Snapshot",
   "Reading Project Structure",
   "Detecting Technologies",
-  "Computing Metrics & Insights",
   "Building Search Index",
+  "Computing Metrics & Insights",
 ];

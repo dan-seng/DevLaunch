@@ -6,14 +6,19 @@ import { Button } from "@/components/ui/button";
 import { GlassPanel } from "./glass-panel";
 import { MarkdownRenderer } from "./markdown-renderer";
 import type { AnalysisResult } from "@/lib/analysis-types";
+import { useLocalStorage } from "@/hooks/use-local-storage";
+import { requestErrorMessage } from "@/lib/request-error";
 
 export function ReadmeView({ analysisResult }: { analysisResult: AnalysisResult }) {
-  const [markdown, setMarkdown] = useState(analysisResult.readme || "");
+  const readmeCacheKey = `devlaunch:generated-readme:${analysisResult.analysisId}:${analysisResult.snapshot?.revision ?? "no-revision"}`;
+  const [markdown, setMarkdown] = useLocalStorage(readmeCacheKey, analysisResult.readme || "");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const [mode, setMode] = useState<"preview" | "raw">("preview");
 
   async function fetchReadme() {
     setLoading(true);
+    setError("");
     try {
       const apiKey = localStorage.getItem("devlaunch-gemini-key");
       const res = await fetch(`/api/v1/analysis/${analysisResult.analysisId}/readme`, {
@@ -24,17 +29,14 @@ export function ReadmeView({ analysisResult }: { analysisResult: AnalysisResult 
       });
       if (res.ok) {
         const data = await res.json();
+        if (typeof data.markdown !== "string" || !data.markdown.trim()) throw new Error("The README response was empty. Please retry.");
         setMarkdown(data.markdown);
       } else {
         const err = await res.json().catch(() => ({}));
-        if (err.error?.includes("RESOURCE_EXHAUSTED") || err.error?.includes("quota")) {
-          setMarkdown(`# ${analysisResult.projectName}\n\n> ⚠️ AI generation is temporarily unavailable (free-tier quota exceeded). Please wait and try again later.\n\n---\n\n*Files:* ${analysisResult.statistics.files} | *Folders:* ${analysisResult.statistics.folders} | *Lines of Code:* ${analysisResult.statistics.linesOfCode.toLocaleString()}\n\n*Languages:* ${analysisResult.languages.join(", ")}\n\n*Frameworks:* ${Object.values(analysisResult.frameworks).filter(Boolean).join(", ") || "None detected"}`);
-        } else {
-          setMarkdown(`# ${analysisResult.projectName}\n\nAnalysis complete. AI generation is temporarily unavailable.`);
-        }
+        throw new Error(err.error || "README generation failed. Please retry.");
       }
-    } catch {
-      setMarkdown(`# ${analysisResult.projectName}\n\nAnalysis complete. AI generation is temporarily unavailable.`);
+    } catch (cause) {
+      setError(requestErrorMessage(cause));
     } finally {
       setLoading(false);
     }
@@ -103,6 +105,7 @@ export function ReadmeView({ analysisResult }: { analysisResult: AnalysisResult 
           )}
         </div>
       </div>
+      {error && <div role="alert" aria-label="README error" className="m-6 rounded-lg border border-outline-variant p-4 text-sm"><p>{error}</p><Button variant="outline" size="sm" className="mt-3" onClick={fetchReadme} disabled={loading}><RefreshCw size={14} />Retry generation</Button></div>}
       {loading ? (
         <div className="flex items-center justify-center p-16">
           <div className="flex items-center gap-3 text-sm text-on-surface-variant font-mono">

@@ -1,0 +1,19 @@
+{
+  "id": "partial-app",
+  "description": "A truncated snapshot with missing source must remain partial rather than look complete.",
+  "partial": true,
+  "files": {
+    "index.ts": "import { missing } from './missing';\nexport const start = () => missing();\n",
+    "README.md": "# Partial fixture\nSome source was not downloaded.\n"
+  },
+  "expected": {
+    "status": "partial",
+    "routePaths": [],
+    "cycleCount": 0,
+    "unsupportedImports": 0,
+    "queries": [
+      { "question": "Where is the start entry point?", "relevantPaths": ["index.ts"] }
+    ],
+    "excludedEvidencePaths": []
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "noEmit": false,
+    "incremental": false,
+    "rootDir": "..",
+    "plugins": []
+  },
+  "include": [
+    "../services/analysis.service.ts",
+    "../lib/request-error.ts",
+    "../lib/architecture/**/*.ts"
+  ],
+  "exclude": [
+    "../node_modules",
+    "../temp"
+  ]
+}

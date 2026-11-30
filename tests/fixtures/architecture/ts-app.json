@@ -1,0 +1,20 @@
+{
+  "files": {
+    "tsconfig.json": "{\"compilerOptions\":{\"baseUrl\":\".\",\"paths\":{\"@/*\":[\"src/*\"]},\"moduleResolution\":\"bundler\",\"module\":\"esnext\"}}",
+    "package.json": "{\"dependencies\":{\"react\":\"*\"}}",
+    "src/app.tsx": "import React from 'react';\nimport { Button } from '@/components/button';\nimport type { Model } from './model';\nexport { helper } from './barrel';\nconst lazy = import('./lazy');\nexport const App = () => <Button />;\n",
+    "src/components/button.tsx": "export const Button = () => null;",
+    "src/model.ts": "export interface Model { id: string }",
+    "src/barrel.ts": "export { helper } from './helper';",
+    "src/helper.ts": "import './barrel';\nexport const helper = 1;",
+    "src/lazy.ts": "export default 42;"
+  },
+  "expectedEdges": [
+    ["src/app.tsx", "src/components/button.tsx", "imports", false, 2],
+    ["src/app.tsx", "src/model.ts", "imports", true, 3],
+    ["src/app.tsx", "src/barrel.ts", "reexports", false, 4],
+    ["src/app.tsx", "src/lazy.ts", "imports", false, 5],
+    ["src/barrel.ts", "src/helper.ts", "reexports", false, 1],
+    ["src/helper.ts", "src/barrel.ts", "imports", false, 1]
+  ]
+}

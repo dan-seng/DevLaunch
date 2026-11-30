@@ -1,15 +1,13 @@
 "use client";
 
-import { Menu, ChevronRight, RefreshCw } from "lucide-react";
+import { Menu, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { DashboardView } from "@/data/types";
+import { UserMenu } from "@/components/user-menu";
 
 export function TopBar({
-  activeView,
   onNewScan,
   onMenuClick,
 }: {
-  activeView: DashboardView;
   onNewScan: () => void;
   onMenuClick: () => void;
 }) {
@@ -22,18 +20,14 @@ export function TopBar({
         >
           <Menu size={18} />
         </button>
-        <div className="hidden items-center gap-2 text-sm text-on-surface-variant sm:flex">
-          <span>Dashboard</span>
-          <ChevronRight size={12} />
-          <span className="font-semibold text-on-surface">{activeView}</span>
-        </div>
       </div>
       <div className="flex items-center gap-3">
-        <div className="mx-1 h-5 w-px bg-outline-variant" />
         <Button variant="ghost" size="sm" onClick={onNewScan} className="text-xs">
           <RefreshCw size={13} />
           New Scan
         </Button>
+        <div className="mx-1 h-5 w-px bg-outline-variant" />
+        <UserMenu variant="workspace" />
       </div>
     </header>
   );

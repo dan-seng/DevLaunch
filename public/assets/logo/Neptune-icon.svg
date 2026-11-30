@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Neptune logo">
+  <defs>
+    <radialGradient id="bg" cx="30%" cy="25%" r="95%">
+      <stop offset="0" stop-color="#6BFFA6"/>
+      <stop offset="0.6" stop-color="#1FD073"/>
+      <stop offset="1" stop-color="#12A857"/>
+    </radialGradient>
+    <radialGradient id="planet" cx="36%" cy="30%" r="80%">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="0.6" stop-color="#F4F7F5"/>
+      <stop offset="1" stop-color="#C9D3CD"/>
+    </radialGradient>
+    <clipPath id="planetClip"><circle r="116"/></clipPath>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g transform="translate(256 256) rotate(-24)">
+    <!-- orbit, back half -->
+    <path d="M -200 0 A 200 64 0 0 1 200 0" fill="none" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="14" stroke-linecap="round"/>
+    <!-- planet -->
+    <circle r="116" fill="url(#planet)"/>
+    <!-- orbit, front half: green gap over the planet so the white ring stays visible -->
+    <path d="M -200 0 A 200 64 0 0 0 200 0" fill="none" stroke="#1FD073" stroke-width="34" clip-path="url(#planetClip)"/>
+    <path d="M -200 0 A 200 64 0 0 0 200 0" fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round"/>
+    <!-- satellite -->
+    <circle cx="140" cy="45.7" r="26" fill="#1FD073"/>
+    <circle cx="140" cy="45.7" r="20" fill="#FFFFFF"/>
+  </g>
+</svg>

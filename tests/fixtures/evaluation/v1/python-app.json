@@ -1,0 +1,19 @@
+{
+  "id": "python-app",
+  "description": "Python entry point is retrievable, but the TS/JS architecture engine must report unsupported language.",
+  "files": {
+    "main.py": "from service import list_items\n\ndef main():\n    return list_items()\n",
+    "service.py": "def list_items():\n    return ['demo']\n",
+    "README.md": "# Python fixture\n## Setup\nUse Python.\n## Usage\nRun main.py.\n"
+  },
+  "expected": {
+    "status": "unsupported",
+    "routePaths": [],
+    "cycleCount": 0,
+    "unsupportedImports": 0,
+    "queries": [
+      { "question": "Where does main call list_items?", "relevantPaths": ["main.py", "service.py"] }
+    ],
+    "excludedEvidencePaths": []
+  }
+}

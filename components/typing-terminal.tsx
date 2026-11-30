@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 const LINES = [
-  { prefix: "$", text: "devlaunch scan https://github.com/user/repo", check: false },
+  { prefix: "$", text: "neptune scan https://github.com/user/repo", check: false },
   { prefix: ">", text: "Clone complete", check: true },
   { prefix: ">", text: "Structure scanned", check: true },
   { prefix: ">", text: "Technologies detected", check: true },

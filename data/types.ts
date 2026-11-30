@@ -5,6 +5,7 @@ export type DashboardView =
   | "AI Summary"
   | "Tech Stack"
   | "Project Structure"
+  | "Architecture Map"
   | "AI Chat"
   | "README Generator"
   | "Insights";

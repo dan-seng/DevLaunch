@@ -8,7 +8,7 @@ export default function PrivacyPage() {
         <Link href="/" className="flex items-center gap-3">
           <LogoMark />
           <span className="text-base font-bold tracking-tight text-on-surface">
-            DevLaunch
+            Neptune
           </span>
         </Link>
       </header>
@@ -32,7 +32,7 @@ export default function PrivacyPage() {
               1. Information We Collect
             </h2>
             <p className="mb-3">
-              DevLaunch accesses publicly available repository metadata from
+              Neptune accesses publicly available repository metadata from
               GitHub when you paste a repository URL. We clone the repository
               contents temporarily to perform analysis — this data is stored
               only for the duration of your session and automatically pruned
@@ -83,7 +83,7 @@ export default function PrivacyPage() {
               4. Third-Party Services
             </h2>
             <p className="mb-3">
-              DevLaunch uses the following third-party services:
+              Neptune uses the following third-party services:
             </p>
             <ul className="list-disc space-y-1 pl-5 text-on-surface/70">
               <li>
@@ -131,7 +131,7 @@ export default function PrivacyPage() {
 
       <footer className="border-t border-outline-variant/30 bg-surface-container-low">
         <div className="mx-auto flex max-w-[1440px] items-center justify-between px-5 py-6 text-xs text-on-surface-variant/70 md:px-8">
-          <span>&copy; {new Date().getFullYear()} DevLaunch</span>
+          <span>&copy; {new Date().getFullYear()} Neptune</span>
           <div className="flex gap-4">
             <Link href="/privacy" className="transition-colors hover:text-on-surface">
               Privacy

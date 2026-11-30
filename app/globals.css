@@ -37,7 +37,24 @@ body {
   --footer-hover: #f7f383;
   --selection-bg: rgb(255 255 255 / 0.18);
   --selection-text: inherit;
+
+  /* Orbital brand design tokens */
+  --brand-bg: #0A1020;
+  --brand-primary: #8277FF;
+  --brand-accent: #59DDD0;
+  --brand-surface: #172442;
+  --brand-text: #F5F6FF;
+
+  /* Muted semantic accents used on the repository overview. */
+  --overview-ai: #a29dbb;
+  --overview-source: #89a99e;
+  --overview-attention: #b5a17e;
 }
+
+.logo-mark-light { display: none; }
+.logo-mark-dark { display: block; }
+[data-theme="light"] .logo-mark-light { display: block; }
+[data-theme="light"] .logo-mark-dark { display: none; }
 
 @theme inline {
   --color-background: var(--background);
@@ -59,6 +76,14 @@ body {
   --color-error: var(--error);
   --color-error-container: var(--error-container);
   --color-on-error-container: var(--on-error-container);
+  --color-brand-bg: var(--brand-bg);
+  --color-brand-primary: var(--brand-primary);
+  --color-brand-accent: var(--brand-accent);
+  --color-brand-surface: var(--brand-surface);
+  --color-brand-text: var(--brand-text);
+  --color-overview-ai: var(--overview-ai);
+  --color-overview-source: var(--overview-source);
+  --color-overview-attention: var(--overview-attention);
   --font-sans: var(--font-jetbrains-mono);
   --font-mono: var(--font-jetbrains-mono);
 }
@@ -151,7 +176,7 @@ a:focus-visible {
   }
 }
 
-/* Prism.js theme overrides for dark DevLaunch aesthetic */
+/* Prism.js theme overrides for the dark Reporbit interface */
 code[class*="language-"],
 pre[class*="language-"] {
   text-shadow: none;
@@ -243,6 +268,17 @@ pre[class*="language-"] {
   --selection-bg: rgb(0 0 0 / 0.12);
   --selection-text: inherit;
   --cursor-url: url("/cursor.png") 14 14;
+
+  /* Orbital brand design tokens (light mode) */
+  --brand-bg: #f8fafc;
+  --brand-primary: #695be6;
+  --brand-accent: #0f9f90;
+  --brand-surface: #edf2f9;
+  --brand-text: #0f172a;
+
+  --overview-ai: #686382;
+  --overview-source: #52766b;
+  --overview-attention: #806a46;
 }
 
 [data-theme="light"] pre,
@@ -307,3 +343,44 @@ pre[class*="language-"] {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Architecture workspace inherits both Reporbit themes. */
+.architecture-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 40px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--outline);
+  border-radius: 8px;
+  background: var(--surface-container);
+  color: var(--on-surface);
+  font-size: 12px;
+}
+.architecture-button:hover:not(:disabled) { background: var(--surface-variant); }
+.architecture-button:disabled { cursor: default; opacity: 0.45; }
+.architecture-input { min-height: 40px; padding: 0.5rem 0.75rem; border: 1px solid var(--outline); border-radius: 8px; background: var(--surface-container); color: var(--on-surface); font-size: 14px; }
+.architecture-input.pl-9 { padding-left: 2.25rem; }
+.architecture-notice { border: 1px solid var(--outline); border-radius: 8px; padding: 1rem; font-size: 14px; line-height: 1.7; background: var(--surface-container); }
+.architecture-link { color: var(--on-surface); text-decoration: underline; text-underline-offset: 3px; }
+.architecture-link:hover { opacity: 0.75; }
+.architecture-view :is(button, input, select, summary, a):focus-visible { outline: 2px solid var(--on-surface); outline-offset: 3px; }
+.architecture-node { width: 230px; height: 78px; padding: 14px; border: 1px solid var(--outline); border-radius: 10px; background: var(--surface-container); color: var(--on-surface); font-size: 13px; text-align: left; }
+.architecture-node[data-change-status="added"] { border-color: #22c55e; }
+.architecture-node[data-change-status="modified"] { border-color: #f59e0b; }
+.architecture-node[data-change-status="removed"] { border-color: #ef4444; }
+.architecture-node[data-change-status="renamed"] { border-color: #38bdf8; }
+.architecture-node[data-change-status="changed"] { border-color: #a78bfa; }
+.architecture-node[data-change-status="mixed"] { border-color: #c084fc; }
+.architecture-canvas .react-flow__node.selected .architecture-node { border-color: var(--on-surface); background: var(--surface-container-highest); }
+.architecture-canvas .react-flow__node:focus-visible { outline: 2px solid var(--on-surface); outline-offset: 4px; border-radius: 10px; }
+.architecture-canvas .react-flow { background: var(--surface); --xy-edge-label-color: var(--on-surface); --xy-edge-label-background-color: var(--surface-container); }
+.architecture-canvas .react-flow__edge-text { fill: var(--on-surface); font-size: 10px; }
+.architecture-canvas .react-flow__edge-textbg { fill: var(--surface-container); }
+.architecture-canvas .react-flow__controls { box-shadow: none; border: 1px solid var(--outline); }
+.architecture-canvas .react-flow__controls-button { background: var(--surface-container); border-color: var(--outline); fill: var(--on-surface); color: var(--on-surface); width: 36px; height: 36px; }
+.architecture-canvas .react-flow__controls-button:hover { background: var(--surface-variant); }
+.architecture-canvas .react-flow__attribution { background: var(--surface-container); }
+.architecture-canvas .react-flow__attribution a { color: var(--on-surface-variant); }
+.architecture-canvas:fullscreen { width: 100vw; height: 100vh; max-width: none; padding: 0; background: var(--background); }
+@media (max-width: 767px) { .architecture-input { font-size: 16px; } }

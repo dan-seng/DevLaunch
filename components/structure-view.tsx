@@ -26,35 +26,29 @@ function useResizable(initial: number, min: number, max: number, dir: "left" | "
     (e: React.MouseEvent) => {
       e.preventDefault();
       dragRef.current = { startX: e.clientX, startSize: size };
-      document.addEventListener("mousemove", onMouseMove);
-      document.addEventListener("mouseup", onMouseUp);
       document.body.style.cursor = "col-resize";
       document.body.style.userSelect = "none";
+
+      const handleMouseMove = (moveEvent: MouseEvent) => {
+        if (!dragRef.current) return;
+        const delta = moveEvent.clientX - dragRef.current.startX;
+        const next = Math.min(max, Math.max(min, dragRef.current.startSize + (dir === "left" ? delta : -delta)));
+        setSize(next);
+      };
+
+      const handleMouseUp = () => {
+        dragRef.current = null;
+        document.removeEventListener("mousemove", handleMouseMove);
+        document.removeEventListener("mouseup", handleMouseUp);
+        document.body.style.cursor = "";
+        document.body.style.userSelect = "";
+      };
+
+      document.addEventListener("mousemove", handleMouseMove);
+      document.addEventListener("mouseup", handleMouseUp);
     },
-    [size],
+    [size, min, max, dir],
   );
-
-  const onMouseMove = useCallback((e: MouseEvent) => {
-    if (!dragRef.current) return;
-    const delta = e.clientX - dragRef.current.startX;
-    const next = Math.min(max, Math.max(min, dragRef.current.startSize + (dir === "left" ? delta : -delta)));
-    setSize(next);
-  }, [min, max, dir]);
-
-  const onMouseUp = useCallback(() => {
-    dragRef.current = null;
-    document.removeEventListener("mousemove", onMouseMove);
-    document.removeEventListener("mouseup", onMouseUp);
-    document.body.style.cursor = "";
-    document.body.style.userSelect = "";
-  }, [onMouseMove]);
-
-  useEffect(() => {
-    return () => {
-      document.removeEventListener("mousemove", onMouseMove);
-      document.removeEventListener("mouseup", onMouseUp);
-    };
-  }, [onMouseMove]);
 
   return [size, onMouseDown] as const;
 }
@@ -62,7 +56,7 @@ function useResizable(initial: number, min: number, max: number, dir: "left" | "
 function ResizableHandle({ onMouseDown }: { onMouseDown: (e: React.MouseEvent) => void }) {
   return (
     <div
-      className="group relative w-[5px] shrink-0 cursor-col-resize"
+      className="group relative hidden w-[5px] shrink-0 cursor-col-resize md:block"
       onMouseDown={onMouseDown}
     >
       <div className="absolute inset-y-0 left-1/2 w-[3px] -translate-x-1/2 transition-colors group-hover:bg-primary/60 group-active:bg-primary" />
@@ -76,7 +70,7 @@ function FileTreeItem({ node, depth, selectedPath, onSelect }: {
   selectedPath: string | null;
   onSelect: (node: FileNode) => void;
 }) {
-  const [expanded, setExpanded] = useState(depth < 2);
+  const [expanded, setExpanded] = useState(depth < 2 || !!selectedPath?.startsWith(`${node.path}/`));
   const isFolder = node.type === "folder";
   const isSelected = selectedPath === node.path;
 
@@ -139,7 +133,11 @@ function countNodes(nodes: FileNode[]): { files: number; folders: number; depth:
   return { files, folders, depth: maxDepth };
 }
 
-function CodeViewer({ content, filename }: { content: string; filename: string }) {
+function CodeViewer({ content, filename, line }: { content: string; filename: string; line?: number }) {
+  const container = useRef<HTMLPreElement>(null);
+  useEffect(() => {
+    if (container.current && line) container.current.parentElement?.scrollTo({ top: Math.max(0, (line - 1) * 22.75 - 60) });
+  }, [line]);
   const html = useMemo(() => {
     const code = content ?? "";
     const ext = filename.split(".").pop() ?? "";
@@ -151,18 +149,33 @@ function CodeViewer({ content, filename }: { content: string; filename: string }
   }, [content, filename]);
 
   return (
-    <pre className="!m-0 !bg-transparent p-6 text-sm leading-relaxed overflow-x-auto">
+    <pre ref={container} className="!m-0 !bg-transparent p-6 text-sm leading-relaxed overflow-x-auto">
       <code className="hljs font-mono" dangerouslySetInnerHTML={{ __html: html }} />
     </pre>
   );
 }
 
-export function StructureView({ analysisResult }: { analysisResult: AnalysisResult }) {
+function SourceContent({ analysisId, revision, path, name, line }: { analysisId: string; revision?: string; path: string; name: string; line?: number }) {
+  const [result, setResult] = useState<{ content?: string; error?: string }>();
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`/api/v1/analysis/${analysisId}/file?path=${encodeURIComponent(path)}${revision ? `&revision=${revision}` : ""}`, { signal: controller.signal })
+      .then(async (response) => { const body = await response.json(); if (!response.ok) throw new Error(body.error || "Could not read file content."); return body; })
+      .then((body) => { if (!controller.signal.aborted) setResult({ content: body.content }); })
+      .catch((error) => { if (!controller.signal.aborted) setResult({ error: error.message }); });
+    return () => controller.abort();
+  }, [analysisId, revision, path]);
+  if (!result) return <p className="p-6 text-sm" role="status">Reading file…</p>;
+  if (result.error) return <p className="p-6 text-sm" role="alert">{result.error}</p>;
+  return <CodeViewer content={result.content ?? ""} filename={name} line={line} />;
+}
+
+export function StructureView({ analysisResult, initialPath, initialLine }: { analysisResult: AnalysisResult; initialPath?: string; initialLine?: number }) {
   const { structure, statistics } = analysisResult;
-  const [selectedNode, setSelectedNode] = useState<FileNode | null>(null);
-  const [fileContent, setFileContent] = useState<string | null>(null);
-  const [fileLoading, setFileLoading] = useState(false);
-  const [fileError, setFileError] = useState("");
+  const [selectedNode, setSelectedNode] = useState<FileNode | null>(() => {
+    if (!initialPath || !analysisResult.snapshot?.files.some((file) => file.path === initialPath)) return null;
+    return { type: "file", path: initialPath, name: initialPath.split("/").pop() ?? initialPath };
+  });
   const stats = countNodes(structure);
 
   const [explorerWidth, onExplorerDrag] = useResizable(340, 180, 600, "left");
@@ -187,34 +200,11 @@ export function StructureView({ analysisResult }: { analysisResult: AnalysisResu
     return filterNodes(structure);
   }, [structure, searchQuery]);
 
-  useEffect(() => {
-    if (!selectedNode || selectedNode.type === "folder") {
-      setFileContent(null);
-      setFileError("");
-      return;
-    }
-
-    setFileLoading(true);
-    setFileError("");
-
-    fetch(`/api/v1/analysis/${analysisResult.analysisId}/file?path=${encodeURIComponent(selectedNode.path)}`)
-      .then((res) => {
-        if (!res.ok) throw new Error("Failed to read file");
-        return res.json();
-      })
-      .then((data) => {
-        setFileContent(data.content);
-      })
-      .catch(() => {
-        setFileError("Could not read file content.");
-      })
-      .finally(() => setFileLoading(false));
-  }, [selectedNode, analysisResult.analysisId]);
 
   return (
     <div className="flex h-[calc(100vh-8rem)] overflow-hidden rounded-xl border border-outline-variant bg-surface-container-low">
       <div
-        className="flex shrink-0 flex-col border-r border-outline-variant"
+        className="hidden shrink-0 flex-col border-r border-outline-variant md:flex"
         style={{ width: explorerWidth }}
       >
         <div className="border-b border-outline-variant/50">
@@ -255,12 +245,18 @@ export function StructureView({ analysisResult }: { analysisResult: AnalysisResu
       <ResizableHandle onMouseDown={onExplorerDrag} />
 
       <div className="flex flex-1 flex-col overflow-hidden min-w-0">
+        <label className="border-b border-outline-variant p-3 text-xs md:hidden">Open file
+          <select aria-label="Open file" className="mt-2 w-full rounded border border-outline bg-surface-container p-2" value={selectedNode?.path ?? ""} onChange={(event) => setSelectedNode({ type: "file", name: event.target.value.split("/").pop() ?? "", path: event.target.value })}>
+            <option value="" disabled>Select a file</option>
+            {(analysisResult.snapshot?.files ?? []).map((file) => <option key={file.path} value={file.path}>{file.path}</option>)}
+          </select>
+        </label>
         {selectedNode && selectedNode.type === "file" ? (
           <div className="flex flex-1 flex-col overflow-hidden">
             <div className="flex items-center justify-between border-b border-outline-variant/50 bg-surface-container-high/30 px-6 py-3">
               <div className="flex items-center gap-3 min-w-0">
                 <FileJson size={16} className="shrink-0 text-primary/80" />
-                <span className="font-mono text-sm text-on-surface truncate">{selectedNode.path}</span>
+                <span className="font-mono text-sm text-on-surface truncate">{selectedNode.path}{selectedNode.path === initialPath && initialLine ? ` · line ${initialLine}` : ""}</span>
               </div>
               {selectedNode.size ? (
                 <span className="shrink-0 text-[10px] font-mono text-on-surface-variant">
@@ -269,24 +265,7 @@ export function StructureView({ analysisResult }: { analysisResult: AnalysisResu
               ) : null}
             </div>
             <div className="flex-1 overflow-auto bg-surface">
-              {fileLoading ? (
-                <div className="flex items-center justify-center h-full">
-                  <div className="flex items-center gap-2 text-sm text-on-surface-variant font-mono">
-                    <RefreshCw size={14} className="animate-spin" />
-                    Reading file...
-                  </div>
-                </div>
-              ) : fileError ? (
-                <div className="flex items-center justify-center h-full text-sm text-on-surface-variant/50 font-mono">
-                  {fileError}
-                </div>
-              ) : fileContent ? (
-                <CodeViewer content={fileContent} filename={selectedNode.name} />
-              ) : (
-                <div className="flex items-center justify-center h-full text-sm text-on-surface-variant/50 font-mono">
-                  Select a file to view its contents.
-                </div>
-              )}
+              <SourceContent key={`${analysisResult.analysisId}:${selectedNode.path}`} analysisId={analysisResult.analysisId} revision={analysisResult.snapshot?.revision} path={selectedNode.path} name={selectedNode.name} line={selectedNode.path === initialPath ? initialLine : undefined} />
             </div>
           </div>
         ) : (
@@ -345,7 +324,7 @@ export function StructureView({ analysisResult }: { analysisResult: AnalysisResu
         <>
           <ResizableHandle onMouseDown={onInspectorDrag} />
           <div
-            className="flex shrink-0 flex-col border-l border-outline-variant bg-surface-container shadow-2xl"
+            className="hidden shrink-0 flex-col border-l border-outline-variant bg-surface-container 2xl:flex"
             style={{ width: inspectorWidth }}
           >
             <div className="flex items-start justify-between border-b border-outline-variant/50 bg-surface-container-high/30 p-6">
