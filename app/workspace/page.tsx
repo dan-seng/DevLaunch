@@ -1,5 +1,5 @@
-import ScanWorkspace from "@/components/scan-workspace";
+import { redirect } from "next/navigation";
 
 export default function WorkspacePage() {
-  return <ScanWorkspace />;
+  redirect("/scan");
 }

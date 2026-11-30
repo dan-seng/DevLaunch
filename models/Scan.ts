@@ -1,5 +1,5 @@
 import "server-only";
-import { Schema, model, models, type HydratedDocument, type Model, type Types } from "mongoose";
+import { Schema, deleteModel, model, models, type HydratedDocument, type Model, type Types } from "mongoose";
 
 export interface ScanAttrs {
   userId: Types.ObjectId;
@@ -24,7 +24,8 @@ const ScanSchema = new Schema<ScanAttrs>(
     repoOwner: { type: String, required: true },
     repoName: { type: String, required: true },
     score: { type: Number, required: true },
-    summary: { type: String, required: true },
+    // AI summaries are generated on demand, after the initial scan is saved.
+    summary: { type: String, default: "" },
     improvements: { type: Schema.Types.Mixed },
     metrics: { type: Schema.Types.Mixed },
   },
@@ -33,6 +34,8 @@ const ScanSchema = new Schema<ScanAttrs>(
 
 ScanSchema.index({ userId: 1, createdAt: -1 });
 ScanSchema.index({ repoOwner: 1, repoName: 1, createdAt: -1 });
+
+if (models.Scan?.schema.path("summary")?.isRequired) deleteModel("Scan");
 
 export const Scan: Model<ScanAttrs> =
   (models.Scan as Model<ScanAttrs> | undefined) ?? model<ScanAttrs>("Scan", ScanSchema);
