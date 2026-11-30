@@ -1,0 +1,271 @@
+import "server-only";
+import { Types } from "mongoose";
+import { connectDB } from "@/lib/mongodb";
+import { fetchGitHubCommitStreak } from "@/lib/github-streak";
+import { Scan } from "@/models/Scan";
+import { User, type UserAttrs } from "@/models/User";
+
+export interface DashboardFeedItem {
+  id: string;
+  authorId: string;
+  username: string;
+  avatarUrl?: string;
+  streakCount: number;
+  repoOwner: string;
+  repoName: string;
+  score: number;
+  summary: string;
+  languages: string[];
+  createdAt: string;
+  isOwnedByViewer: boolean;
+}
+
+export interface LeaderboardEntry {
+  userId: string;
+  username: string;
+  avatarUrl?: string;
+  score: number;
+  scanCount: number;
+}
+
+export interface DashboardData {
+  viewer: {
+    id: string;
+    username: string;
+    avatarUrl?: string;
+    streakCount: number;
+    bestStreak: number;
+    points: number;
+    committedToday: boolean;
+    weekActivity: boolean[]; // Mon..Sun
+  };
+  feed: DashboardFeedItem[];
+  leaderboard: LeaderboardEntry[];
+  activeUsers: { id: string; username: string; avatarUrl?: string }[];
+  weeklyResetIso: string;
+}
+
+const STREAK_CACHE_TTL_MS = 15 * 60 * 1000;
+
+function nextMondayUtcIso(): string {
+  const now = new Date();
+  const utcDay = now.getUTCDay();
+  const daysUntilMonday = utcDay === 0 ? 1 : 8 - utcDay;
+  const reset = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + daysUntilMonday, 0, 0, 0)
+  );
+  return reset.toISOString();
+}
+
+async function resolveGitHubStreak(
+  viewerObjectId: Types.ObjectId,
+  viewerDoc: (UserAttrs & { _id: Types.ObjectId }) | null,
+  username: string
+): Promise<{
+  streakCount: number;
+  bestStreak: number;
+  committedToday: boolean;
+  weekActivity: boolean[];
+}> {
+  const now = new Date();
+  const utcDay = now.getUTCDay();
+  const todayIdx = utcDay === 0 ? 6 : utcDay - 1;
+
+  const syncedAt = viewerDoc?.githubStreakSyncedAt;
+  const cachedWeek = viewerDoc?.githubWeekActivity;
+  const isFresh =
+    syncedAt instanceof Date &&
+    Date.now() - syncedAt.getTime() < STREAK_CACHE_TTL_MS &&
+    Array.isArray(cachedWeek) &&
+    cachedWeek.length === 7;
+
+  if (isFresh && viewerDoc) {
+    return {
+      streakCount: viewerDoc.streakCount ?? 0,
+      bestStreak: viewerDoc.bestStreak ?? 0,
+      committedToday: Boolean(cachedWeek[todayIdx]),
+      weekActivity: cachedWeek,
+    };
+  }
+
+  const fetched = await fetchGitHubCommitStreak(username);
+  if (fetched) {
+    const nextBest = Math.max(viewerDoc?.bestStreak ?? 0, fetched.bestStreak);
+    await User.findByIdAndUpdate(viewerObjectId, {
+      $set: {
+        streakCount: fetched.streakCount,
+        bestStreak: nextBest,
+        githubStreakSyncedAt: new Date(),
+        githubWeekActivity: fetched.weekActivity,
+      },
+    }).catch(() => undefined);
+
+    return {
+      streakCount: fetched.streakCount,
+      bestStreak: nextBest,
+      committedToday: fetched.committedToday,
+      weekActivity: fetched.weekActivity,
+    };
+  }
+
+  const fallbackWeek =
+    Array.isArray(cachedWeek) && cachedWeek.length === 7
+      ? cachedWeek
+      : [false, false, false, false, false, false, false];
+  return {
+    streakCount: viewerDoc?.streakCount ?? 0,
+    bestStreak: viewerDoc?.bestStreak ?? 0,
+    committedToday: Boolean(fallbackWeek[todayIdx]),
+    weekActivity: fallbackWeek,
+  };
+}
+
+export async function getDashboardData(
+  userId: string,
+  sessionUser: { name?: string | null; image?: string | null }
+): Promise<DashboardData> {
+  const fallbackName = sessionUser.name?.trim() || "developer";
+  const fallbackAvatar = sessionUser.image ?? undefined;
+
+  if (!Types.ObjectId.isValid(userId)) {
+    return {
+      viewer: {
+        id: userId,
+        username: fallbackName,
+        avatarUrl: fallbackAvatar,
+        streakCount: 0,
+        bestStreak: 0,
+        points: 0,
+        committedToday: false,
+        weekActivity: [false, false, false, false, false, false, false],
+      },
+      feed: [],
+      leaderboard: [],
+      activeUsers: [],
+      weeklyResetIso: nextMondayUtcIso(),
+    };
+  }
+
+  await connectDB();
+  const viewerObjectId = new Types.ObjectId(userId);
+
+  const [viewerDoc, viewerScans, recentScans, allUsers] = await Promise.all([
+    User.findById(viewerObjectId).lean(),
+    Scan.find({ userId: viewerObjectId }).select("score").lean(),
+    Scan.find().sort({ createdAt: -1 }).limit(20).lean(),
+    User.find().sort({ updatedAt: -1 }).limit(20).lean(),
+  ]);
+
+  const username = viewerDoc?.username ?? fallbackName;
+  const { streakCount, bestStreak, committedToday, weekActivity } =
+    await resolveGitHubStreak(viewerObjectId, viewerDoc, username);
+
+  const computedPoints = viewerScans.reduce(
+    (sum, s) => sum + 25 + Math.max(0, Math.round(s.score)),
+    0
+  );
+  const effectivePoints = Math.max(computedPoints, viewerDoc?.points ?? 0);
+
+  const userMap = new Map(
+    allUsers.map((u) => [
+      u._id.toString(),
+      {
+        username: u.username,
+        avatarUrl: u.avatarUrl,
+        streakCount: u.streakCount ?? 0,
+      },
+    ])
+  );
+
+  const missingAuthorIds = Array.from(
+    new Set(
+      recentScans
+        .map((s) => s.userId.toString())
+        .filter((id) => !userMap.has(id) && Types.ObjectId.isValid(id))
+    )
+  ).map((id) => new Types.ObjectId(id));
+
+  if (missingAuthorIds.length > 0) {
+    const extraUsers = await User.find({ _id: { $in: missingAuthorIds } }).lean();
+    for (const u of extraUsers) {
+      userMap.set(u._id.toString(), {
+        username: u.username,
+        avatarUrl: u.avatarUrl,
+        streakCount: u.streakCount ?? 0,
+      });
+    }
+  }
+
+  const feed: DashboardFeedItem[] = recentScans.map((scan) => {
+    const authorId = scan.userId.toString();
+    const author = userMap.get(authorId);
+    const metrics = (scan.metrics ?? {}) as { languages?: string[] };
+    return {
+      id: scan._id.toString(),
+      authorId,
+      username: author?.username ?? fallbackName,
+      avatarUrl: author?.avatarUrl,
+      streakCount: authorId === userId ? streakCount : (author?.streakCount ?? 0),
+      repoOwner: scan.repoOwner,
+      repoName: scan.repoName,
+      score: scan.score,
+      summary: scan.summary,
+      languages: Array.isArray(metrics.languages) ? metrics.languages.slice(0, 4) : [],
+      createdAt: (scan.createdAt ?? new Date()).toISOString(),
+      isOwnedByViewer: authorId === userId,
+    };
+  });
+
+  const weekAgo = new Date(Date.now() - 7 * 86_400_000);
+  const leaderboardAgg = await Scan.aggregate<{
+    _id: Types.ObjectId;
+    totalScore: number;
+    scanCount: number;
+  }>([
+    { $match: { createdAt: { $gte: weekAgo } } },
+    {
+      $group: {
+        _id: "$userId",
+        totalScore: { $sum: { $add: [25, "$score"] } },
+        scanCount: { $sum: 1 },
+      },
+    },
+    { $sort: { totalScore: -1 } },
+    { $limit: 10 },
+  ]);
+
+  const leaderboard: LeaderboardEntry[] = leaderboardAgg.map((entry) => {
+    const uid = entry._id.toString();
+    const author = userMap.get(uid);
+    return {
+      userId: uid,
+      username: author?.username ?? "developer",
+      avatarUrl: author?.avatarUrl,
+      score: Math.round(entry.totalScore),
+      scanCount: entry.scanCount,
+    };
+  });
+
+  const activeUsers = allUsers.slice(0, 8).map((u) => ({
+    id: u._id.toString(),
+    username: u.username,
+    avatarUrl: u.avatarUrl,
+  }));
+
+  return {
+    viewer: {
+      id: userId,
+      username,
+      avatarUrl: viewerDoc?.avatarUrl ?? fallbackAvatar,
+      streakCount,
+      bestStreak,
+      points: effectivePoints,
+      committedToday,
+      weekActivity,
+    },
+    feed,
+    leaderboard,
+    activeUsers,
+    weeklyResetIso: nextMondayUtcIso(),
+  };
+}
