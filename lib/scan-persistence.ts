@@ -6,10 +6,10 @@ import type {
   Insights,
   RepoMetadata,
   RepositoryHealthCheck,
-} from "@/lib/analysis-types";
-import { connectDB } from "@/lib/mongodb";
-import { Scan, type ScanAttrs } from "@/models/Scan";
-import { User } from "@/models/User";
+} from "./analysis-types";
+import { connectDB } from "./mongodb";
+import { Scan, type ScanAttrs } from "../models/Scan";
+import { User } from "../models/User";
 
 export interface SavedScanSummary {
   id: string;
@@ -125,7 +125,7 @@ export async function saveUserScan(
   await User.findByIdAndUpdate(ownerObjectId, {
     $inc: { points: earnedPoints },
     $set: { lastActiveDate: new Date() },
-  });
+  }).catch(() => console.error("Scan saved, but awarding scan points failed."));
 
   return doc._id.toString();
 }

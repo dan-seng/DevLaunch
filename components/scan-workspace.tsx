@@ -6,7 +6,7 @@ import type { AppState, DashboardView } from "@/data/types";
 import { loadingSteps } from "@/data/loading-steps";
 import { AnalyzingScreen } from "@/components/analyzing-screen";
 import { Dashboard } from "@/components/dashboard";
-import { ScanForm } from "@/components/scan-form";
+import { useRouter } from "next/navigation";
 import { useLocalStorage } from "@/hooks/use-local-storage";
 import { computeRepositoryHealth } from "@/lib/repository-health";
 import { requestErrorMessage } from "@/lib/request-error";
@@ -56,18 +56,33 @@ function normalizeGitHubRepositoryInput(input: string): string {
   return `https://github.com/${value}`;
 }
 
-export default function DevLaunchApp() {
-  const [appState, setAppState, hydrated] = useLocalStorage<AppState>("appState", "landing");
-  const [repoUrl, setRepoUrl] = useState("");
-  const [activeView, setActiveView] = useLocalStorage<DashboardView>("activeView", "Overview");
+export default function DevLaunchApp({
+  initialResult,
+  initialScanId = null,
+  onStartNew,
+  savedOnly = false,
+}: {
+  initialResult: AnalysisResult;
+  initialScanId?: string | null;
+  onStartNew?: () => void;
+  savedOnly?: boolean;
+}) {
+  const router = useRouter();
+  const scope = `scan:${initialScanId ?? initialResult.analysisId}:`;
+  const [appState, setAppState, hydrated] = useLocalStorage<AppState>(scope + "appState", "landing");
+  const repoUrl = initialResult.repository?.fullName ?? initialResult.projectName;
+  const [activeView, setActiveView] = useLocalStorage<DashboardView>(scope + "activeView", "Overview");
   const [step, setStep] = useState(0);
-  const [analysisResult, setAnalysisResult] = useLocalStorage<AnalysisResult | null>("analysisResult", null);
+  const [analysisResult, setAnalysisResult] = useLocalStorage<AnalysisResult | null>(scope + "analysisResult", null);
+  const [savedScanId, setSavedScanId] = useLocalStorage<string | null>(scope + "savedScanId", null);
+  const [reopenedResult, setReopenedResult] = useState<AnalysisResult | null>(initialResult ?? null);
+  const [reopenedScanId, setReopenedScanId] = useState<string | null>(initialScanId);
   const [analysisError, setAnalysisError] = useState("");
   const [chatInput, setChatInput] = useState("");
   const [chatLoading, setChatLoading] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const didRecoverAppState = useRef(false);
-  const [chatSessions, setChatSessions] = useLocalStorage<ChatSession[]>("chatSessions", [makeSession()]);
+  const [chatSessions, setChatSessions] = useLocalStorage<ChatSession[]>(scope + "chatSessions", [makeSession()]);
 
   const activeSession = chatSessions[0];
   const messages = activeSession?.messages ?? INITIAL_MESSAGES;
@@ -171,7 +186,13 @@ export default function DevLaunchApp() {
             if (event.type === "progress") {
               setStep(event.step);
             } else if (event.type === "result") {
+              if (event.scanId && event.scanId !== initialScanId) {
+                router.replace(`/workspace/${event.scanId}`);
+              }
               setAnalysisResult(event.data);
+              setSavedScanId(typeof event.scanId === "string" ? event.scanId : null);
+              setReopenedResult(null);
+              setReopenedScanId(null);
               hasResult = true;
             } else if (event.type === "error") {
               setAnalysisError(requestErrorMessage(event.message));
@@ -194,42 +215,18 @@ export default function DevLaunchApp() {
       const message = requestErrorMessage(err, "Analysis failed. Please retry.");
       setAnalysisError(message);
     }
-  }, [repoUrl, analysisResult, setAppState, setAnalysisResult, setActiveView]);
+  }, [repoUrl, analysisResult, setAppState, setAnalysisResult, setActiveView, initialScanId, router, setSavedScanId]);
 
-  function analyze(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    startAnalysis();
-  }
-
-  function handleSamplePick(repo: string) {
-    const url = `https://github.com/${repo}`;
-    setRepoUrl(url);
-    startAnalysis(url);
-  }
-
-  async function onNewScan() {
-    if (analysisResult?.analysisId) {
-      try {
-        await fetch(`/api/v1/analysis/${analysisResult.analysisId}`, { method: "DELETE" });
-      } catch { /* skip */ }
-    }
-    setAppState("landing");
-    setAnalysisResult(null);
-    setAnalysisError("");
-    setChatSessions([makeSession()]);
-    setChatInput("");
-    if (typeof window !== "undefined") {
-      window.localStorage.removeItem("appState");
-      window.localStorage.removeItem("analysisResult");
-      window.localStorage.removeItem("chatSessions");
-      window.localStorage.removeItem("activeView");
-    }
+  function onNewScan() {
+    if (onStartNew) onStartNew();
+    else router.push("/scan");
   }
 
   async function askQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const question = chatInput.trim();
-    if (!question || !analysisResult || chatLoading) return;
+    const target = reopenedResult ?? analysisResult;
+    if (!question || !target || chatLoading) return;
     const sessionId = activeSession?.id;
     if (!sessionId) return;
     const history = messages.filter((message) => message.from === "You" || message.from === "AI").slice(-8);
@@ -246,7 +243,7 @@ export default function DevLaunchApp() {
 
     try {
       const apiKey = localStorage.getItem("devlaunch-gemini-key");
-      const res = await fetch(`/api/v1/analysis/${analysisResult.analysisId}/chat`, {
+      const res = await fetch(`/api/v1/analysis/${target.analysisId}/chat`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -287,7 +284,7 @@ export default function DevLaunchApp() {
 
   if (!hydrated) {
     return (
-      <div className="flex h-screen items-center justify-center bg-background">
+      <div className="flex min-h-64 items-center justify-center bg-background">
         <div className="size-2 animate-pulse rounded-full bg-white/30" />
       </div>
     );
@@ -309,13 +306,25 @@ export default function DevLaunchApp() {
     );
   }
 
-  if (appState === "dashboard" && analysisResult) {
+  const activeResult = reopenedResult ?? (appState === "dashboard" ? analysisResult : null);
+  const activeScanId = reopenedResult ? reopenedScanId : savedScanId;
+
+  if (activeResult) {
     return (
+      <>
+      {!activeScanId && <p role="alert" className="mb-3 rounded-lg border border-amber-500/40 p-3 text-sm">
+        This scan is available now, but was not saved to your history. Try rescanning when your database connection is available.
+      </p>}
+      {savedOnly && reopenedResult && <p role="status" className="mb-3 rounded-lg border border-[#243242] p-3 text-sm">
+        Showing saved metrics. Rescan this repository to use source files, architecture analysis, and grounded chat.
+      </p>}
       <Dashboard
-        analysisResult={analysisResult}
+        analysisResult={activeResult}
         activeView={activeView}
         setActiveView={setActiveView}
         onNewScan={onNewScan}
+        onRescan={() => void startAnalysis(activeResult.repository?.fullName ?? repoUrl)}
+        scanId={activeScanId}
         messages={messages}
         chatInput={chatInput}
         setChatInput={setChatInput}
@@ -326,16 +335,9 @@ export default function DevLaunchApp() {
         onSelectSession={handleSelectSession}
         onStop={onStopChat}
       />
+      </>
     );
   }
 
-  return (
-    <ScanForm
-      repoUrl={repoUrl}
-      setRepoUrl={setRepoUrl}
-      analyze={analyze}
-      pickSample={handleSamplePick}
-      error={analysisError}
-    />
-  );
+  return <button onClick={onNewScan}>Start a new scan</button>;
 }

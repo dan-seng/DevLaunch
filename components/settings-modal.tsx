@@ -4,7 +4,7 @@ import { useState } from "react";
 import { X, Eye, EyeOff, Check, Trash2, Sun, Moon, KeyRound } from "lucide-react";
 import { useTheme } from "./theme-provider";
 
-export function SettingsModal({ onClose }: { onClose: () => void }) {
+export function SettingsModal({ onClose, showHistory = true }: { onClose: () => void; showHistory?: boolean }) {
   const { theme, toggle } = useTheme();
   const [apiKey, setApiKey] = useState(() => window.localStorage.getItem("devlaunch-gemini-key") || "");
   const [showKey, setShowKey] = useState(false);
@@ -94,6 +94,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
             </button>
           </div>
 
+          {showHistory && <>
           <div className="h-px bg-outline-variant/30" />
 
           <div>
@@ -112,6 +113,7 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
               Clear all data and reload
             </button>
           </div>
+          </>}
         </div>
       </div>
     </div>

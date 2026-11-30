@@ -102,7 +102,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const githubProfile = profile as {
           id?: string | number;
           login?: string;
+          name?: string | null;
           avatar_url?: string;
+          html_url?: string;
+          bio?: string | null;
+          public_repos?: number;
+          created_at?: string;
         };
         const githubId = String(githubProfile.id ?? account.providerAccountId);
         const username =
@@ -111,12 +116,33 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             : typeof token.name === "string" && token.name.trim()
               ? token.name.trim()
               : githubId;
+        const displayName =
+          typeof githubProfile.name === "string" && githubProfile.name.trim()
+            ? githubProfile.name.trim()
+            : username;
         const avatarUrl =
           typeof githubProfile.avatar_url === "string"
             ? githubProfile.avatar_url
             : typeof token.picture === "string"
               ? token.picture
               : undefined;
+        const profileUrl =
+          typeof githubProfile.html_url === "string"
+            ? githubProfile.html_url
+            : `https://github.com/${username}`;
+        const bio =
+          typeof githubProfile.bio === "string" && githubProfile.bio.trim()
+            ? githubProfile.bio.trim()
+            : undefined;
+        const totalRepos =
+          typeof githubProfile.public_repos === "number"
+            ? githubProfile.public_repos
+            : undefined;
+        const githubJoinedAt =
+          typeof githubProfile.created_at === "string" &&
+          !Number.isNaN(new Date(githubProfile.created_at).getTime())
+            ? new Date(githubProfile.created_at)
+            : undefined;
 
         await connectDB();
         const dbUser = await User.findOneAndUpdate(
@@ -125,7 +151,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             $set: {
               githubId,
               username,
+              profileUrl,
               ...(avatarUrl ? { avatarUrl } : {}),
+              ...(typeof totalRepos === "number" ? { totalRepos } : {}),
+              ...(githubJoinedAt ? { githubJoinedAt } : {}),
+            },
+            $setOnInsert: {
+              name: displayName,
+              ...(bio ? { bio } : {}),
             },
           },
           { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }

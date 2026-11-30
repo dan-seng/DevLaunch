@@ -1,32 +1,50 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import {
   ArrowRight,
   BadgeCheck,
   Bell,
   Calendar,
+  Check,
   Compass,
+  ExternalLink,
   Flame,
+  FolderGit2,
+  GitCommitHorizontal,
   GitCompareArrows,
+  GitPullRequest,
   History,
   Home,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
+  Pencil,
   Plus,
+  RefreshCw,
+  Rocket,
   Trophy,
   User as UserIcon,
+  X,
 } from "lucide-react";
 import type { SavedScanSummary } from "@/lib/scan-persistence";
 import { LogoMark } from "@/components/logo-mark";
 
 export interface ProfileShellData {
+  name: string;
   username: string;
   avatarUrl?: string;
+  profileUrl: string;
+  bio?: string;
   memberSince?: string;
+  githubJoinedAt?: string;
+  totalCommits: number;
+  totalPRs: number;
+  totalDeployments: number;
+  totalRepos: number;
   scanCount: number;
   averageScore: number;
   topLanguages: string[];
@@ -81,7 +99,89 @@ function scoreColor(score: number): string {
 }
 
 export function ProfileShell({ data }: { data: ProfileShellData }) {
+  const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [displayName, setDisplayName] = useState(data.name);
+
+  async function handleSyncGitHub() {
+    setSyncing(true);
+    try {
+      await fetch("/api/v1/profile/sync", { method: "POST" });
+      router.refresh();
+    } finally {
+      setSyncing(false);
+    }
+  }
+  const [editingName, setEditingName] = useState(false);
+  const [draftName, setDraftName] = useState(data.name);
+  const [savingName, setSavingName] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [bio, setBio] = useState(data.bio ?? "");
+  const [editingBio, setEditingBio] = useState(false);
+  const [draftBio, setDraftBio] = useState(data.bio ?? "");
+  const [savingBio, setSavingBio] = useState(false);
+  const [bioError, setBioError] = useState<string | null>(null);
+
+  async function handleSaveBio(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = draftBio.trim();
+    setSavingBio(true);
+    setBioError(null);
+    try {
+      const response = await fetch("/api/v1/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bio: trimmed }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        bio?: string;
+        error?: string;
+      };
+      if (!response.ok) {
+        setBioError(payload.error ?? "Failed to update bio.");
+        return;
+      }
+      setBio(payload.bio ?? trimmed);
+      setEditingBio(false);
+    } catch {
+      setBioError("Failed to update bio.");
+    } finally {
+      setSavingBio(false);
+    }
+  }
+
+  async function handleSaveName(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = draftName.trim();
+    if (!trimmed) {
+      setNameError("Name cannot be empty.");
+      return;
+    }
+    setSavingName(true);
+    setNameError(null);
+    try {
+      const response = await fetch("/api/v1/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: trimmed }),
+      });
+      const payload = (await response.json().catch(() => ({}))) as {
+        name?: string;
+        error?: string;
+      };
+      if (!response.ok) {
+        setNameError(payload.error ?? "Failed to update name.");
+        return;
+      }
+      setDisplayName(payload.name ?? trimmed);
+      setEditingName(false);
+    } catch {
+      setNameError("Failed to update name.");
+    } finally {
+      setSavingName(false);
+    }
+  }
 
   const todayIndex = useMemo(() => {
     const day = new Date().getUTCDay();
@@ -113,7 +213,7 @@ export function ProfileShell({ data }: { data: ProfileShellData }) {
         </div>
       </header>
 
-      <div className="mx-auto flex max-w-[1400px] gap-6 px-3 pb-24 pt-4 sm:px-6 lg:py-6">
+      <div className="flex w-full min-w-0 gap-6 pb-24 pt-4 lg:py-6">
         {/* Left Sidebar (Desktop) */}
         <aside
           className={`hidden shrink-0 flex-col justify-between self-start lg:sticky lg:top-6 lg:flex ${
@@ -268,26 +368,168 @@ export function ProfileShell({ data }: { data: ProfileShellData }) {
               <div className="flex items-center gap-4">
                 <Avatar username={data.username} avatarUrl={data.avatarUrl} size={68} />
                 <div>
-                  <div className="mb-1 flex items-center gap-1.5">
-                    <h1
-                      className="text-2xl font-bold tracking-tight text-[#F4F7F5]"
-                      style={{ fontFamily: "var(--font-display), sans-serif" }}
+                  {editingName ? (
+                    <form onSubmit={handleSaveName} className="mb-1 flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        value={draftName}
+                        onChange={(e) => setDraftName(e.target.value)}
+                        maxLength={80}
+                        aria-label="Display name"
+                        className="rounded-lg border border-[#243242] bg-[#0A0E12] px-3 py-1 text-base font-bold text-[#F4F7F5] focus:border-[#1FD073] focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={savingName}
+                        aria-label="Save name"
+                        className="inline-flex size-8 items-center justify-center rounded-lg bg-[#1FD073] text-[#052E16] disabled:opacity-60"
+                      >
+                        <Check size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingName(false);
+                          setDraftName(displayName);
+                          setNameError(null);
+                        }}
+                        aria-label="Cancel name edit"
+                        className="inline-flex size-8 items-center justify-center rounded-lg border border-[#243242] bg-[#0A0E12] text-[#9CB0C4]"
+                      >
+                        <X size={15} />
+                      </button>
+                    </form>
+                  ) : (
+                    <div className="mb-0.5 flex items-center gap-2">
+                      <h1
+                        className="text-2xl font-bold tracking-tight text-[#F4F7F5]"
+                        style={{ fontFamily: "var(--font-display), sans-serif" }}
+                      >
+                        {displayName}
+                      </h1>
+                      <BadgeCheck size={18} className="text-[#1FD073]" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDraftName(displayName);
+                          setEditingName(true);
+                          setNameError(null);
+                        }}
+                        aria-label="Edit display name"
+                        title="Edit display name"
+                        className="inline-flex size-7 items-center justify-center rounded-lg border border-[#243242] bg-[#0A0E12] text-[#9CB0C4] transition-colors hover:border-[#1FD073] hover:text-[#1FD073]"
+                      >
+                        <Pencil size={12} />
+                      </button>
+                    </div>
+                  )}
+
+                  {nameError && (
+                    <p role="alert" className="mb-1 text-xs text-[#FF5C7A]">
+                      {nameError}
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#9CB0C4]">
+                    <a
+                      href={data.profileUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-[#1FD073] hover:underline"
                     >
                       @{data.username}
-                    </h1>
-                    <BadgeCheck size={18} className="text-[#1FD073]" />
-                  </div>
-                  <p className="text-xs text-[#9CB0C4]">
-                    {data.memberSince
-                      ? `Joined ${new Intl.DateTimeFormat("en-US", {
+                      <ExternalLink size={11} />
+                    </a>
+                    {data.githubJoinedAt && (
+                      <span>
+                        GitHub since{" "}
+                        {new Intl.DateTimeFormat("en-US", {
                           dateStyle: "medium",
-                        }).format(new Date(data.memberSince))}`
-                      : "Verified GitHub Developer"}
-                  </p>
+                        }).format(new Date(data.githubJoinedAt))}
+                      </span>
+                    )}
+                    {data.memberSince && (
+                      <span>
+                        Neptune since{" "}
+                        {new Intl.DateTimeFormat("en-US", {
+                          dateStyle: "medium",
+                        }).format(new Date(data.memberSince))}
+                      </span>
+                    )}
+                  </div>
+                  {editingBio ? (
+                    <form onSubmit={handleSaveBio} className="mt-2.5 max-w-lg space-y-2">
+                      <textarea
+                        value={draftBio}
+                        onChange={(e) => setDraftBio(e.target.value)}
+                        maxLength={280}
+                        rows={2}
+                        placeholder="Write a short developer bio..."
+                        aria-label="Developer bio"
+                        className="w-full rounded-xl border border-[#243242] bg-[#0A0E12] px-3 py-2 text-xs text-[#F4F7F5] placeholder-[#7B8FA3] focus:border-[#1FD073] focus:outline-none"
+                      />
+                      {bioError && (
+                        <p role="alert" className="text-xs text-[#FF5C7A]">
+                          {bioError}
+                        </p>
+                      )}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-[#7B8FA3]">{draftBio.length}/280</span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingBio(false);
+                              setDraftBio(bio);
+                              setBioError(null);
+                            }}
+                            className="rounded-lg border border-[#243242] bg-[#0A0E12] px-3 py-1 text-xs font-semibold text-[#9CB0C4]"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={savingBio}
+                            className="rounded-lg bg-[#1FD073] px-3 py-1 text-xs font-bold text-[#052E16] disabled:opacity-60"
+                          >
+                            {savingBio ? "Saving…" : "Save bio"}
+                          </button>
+                        </div>
+                      </div>
+                    </form>
+                  ) : (
+                    <div className="mt-2 flex items-start gap-2">
+                      <p className="max-w-lg text-xs text-[#C7D3DF]">
+                        {bio || <span className="text-[#7B8FA3]">No bio yet.</span>}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDraftBio(bio);
+                          setEditingBio(true);
+                          setBioError(null);
+                        }}
+                        aria-label={bio ? "Edit bio" : "Add bio"}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#243242] bg-[#0A0E12] px-2 py-0.5 text-[11px] font-semibold text-[#9CB0C4] transition-colors hover:border-[#1FD073] hover:text-[#1FD073]"
+                      >
+                        <Pencil size={10} />
+                        {bio ? "Edit bio" : "Add bio"}
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleSyncGitHub}
+                  disabled={syncing}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#243242] bg-[#0A0E12] px-3.5 py-2 text-xs font-bold text-[#9CB0C4] transition-colors hover:border-[#1FD073] hover:text-[#1FD073] disabled:opacity-60"
+                >
+                  <RefreshCw size={13} className={syncing ? "animate-spin" : ""} />
+                  {syncing ? "Syncing…" : "Sync GitHub"}
+                </button>
                 <Link
                   href="/history"
                   className="rounded-xl border border-[#243242] bg-[#0A0E12] px-4 py-2 text-xs font-bold text-[#F4F7F5] transition-colors hover:border-[#1FD073]"
@@ -305,6 +547,51 @@ export function ProfileShell({ data }: { data: ProfileShellData }) {
             </div>
 
             <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-xl border border-[#1E2936] bg-[#0A0E12] p-3.5">
+                <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#9CB0C4]">
+                  <Flame size={12} className="text-[#FFB020]" />
+                  GitHub Streak
+                </p>
+                <p className="mt-1 text-xl font-extrabold text-[#FFB020]">
+                  {data.streakCount}d
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#1E2936] bg-[#0A0E12] p-3.5">
+                <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#9CB0C4]">
+                  <GitCommitHorizontal size={12} className="text-[#1FD073]" />
+                  Total Commits
+                </p>
+                <p className="mt-1 text-xl font-extrabold text-[#F4F7F5]">
+                  {data.totalCommits.toLocaleString()}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#1E2936] bg-[#0A0E12] p-3.5">
+                <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#9CB0C4]">
+                  <GitPullRequest size={12} className="text-[#8FDCFF]" />
+                  Total PRs
+                </p>
+                <p className="mt-1 text-xl font-extrabold text-[#F4F7F5]">
+                  {data.totalPRs.toLocaleString()}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#1E2936] bg-[#0A0E12] p-3.5">
+                <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#9CB0C4]">
+                  <Rocket size={12} className="text-[#FF5C7A]" />
+                  Deployments
+                </p>
+                <p className="mt-1 text-xl font-extrabold text-[#F4F7F5]">
+                  {data.totalDeployments.toLocaleString()}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#1E2936] bg-[#0A0E12] p-3.5">
+                <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#9CB0C4]">
+                  <FolderGit2 size={12} className="text-[#8FDCFF]" />
+                  Total Repos
+                </p>
+                <p className="mt-1 text-xl font-extrabold text-[#F4F7F5]">
+                  {data.totalRepos.toLocaleString()}
+                </p>
+              </div>
               <div className="rounded-xl border border-[#1E2936] bg-[#0A0E12] p-3.5">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-[#9CB0C4]">
                   Total Scans
@@ -324,15 +611,6 @@ export function ProfileShell({ data }: { data: ProfileShellData }) {
                   Points
                 </p>
                 <p className="mt-1 text-xl font-extrabold text-[#F4F7F5]">{data.points}</p>
-              </div>
-              <div className="rounded-xl border border-[#1E2936] bg-[#0A0E12] p-3.5">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#9CB0C4]">
-                  Best Streak
-                </p>
-                <p className="mt-1 flex items-center gap-1 text-xl font-extrabold text-[#FFB020]">
-                  <Flame size={16} />
-                  {data.bestStreak}d
-                </p>
               </div>
             </div>
           </section>
@@ -431,7 +709,7 @@ export function ProfileShell({ data }: { data: ProfileShellData }) {
                   return (
                     <Link
                       key={scan.id}
-                      href={`/history/${scan.id}`}
+                      href={`/workspace/${scan.id}`}
                       className="group flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1E2936] bg-[#0A0E12] px-4 py-3.5 transition-colors hover:border-[#1FD073]/60"
                     >
                       <div className="min-w-0">

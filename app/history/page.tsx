@@ -115,7 +115,7 @@ export default async function HistoryPage() {
               return (
                 <Link
                   key={scan.id}
-                  href={`/history/${scan.id}`}
+                  href={`/workspace/${scan.id}`}
                   className="group flex flex-col justify-between rounded-2xl border border-outline-variant/60 bg-surface-container/40 p-5 transition-colors hover:border-primary/60 hover:bg-surface-container/70"
                 >
                   <div>

@@ -6,6 +6,8 @@ import { saveUserScan } from "@/lib/scan-persistence";
 export async function POST(request: NextRequest) {
   try {
     const session = await auth();
+    if (!session?.user?.id) return NextResponse.json({ error: "Sign in to save a scan." }, { status: 401 });
+    const { id: userId, githubId } = session.user;
     const body = await request.json();
     const { url } = body;
 
@@ -25,17 +27,10 @@ export async function POST(request: NextRequest) {
             send({ type: "progress", step });
           });
           let scanId: string | null = null;
-          if (session?.user?.id) {
-            try {
-              scanId = await saveUserScan(
-                session.user.id,
-                result,
-                url,
-                session.user.githubId
-              );
-            } catch (saveError) {
-              console.error("Failed to save scan history:", saveError);
-            }
+          try {
+            scanId = await saveUserScan(userId, result, url, githubId);
+          } catch (saveError) {
+            console.error("Failed to save scan history:", saveError instanceof Error ? saveError.name : "Database error");
           }
           send({ type: "result", data: result, scanId });
         } catch (error) {

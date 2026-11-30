@@ -6,7 +6,7 @@ import { loadingSteps } from "@/data/loading-steps"
 
 export function AnalyzingScreen({ progress, step, error, onCancel, onRetry }: { progress: number; step: number; error?: string; onCancel?: () => void; onRetry?: () => void }) {
   return (
-    <main className="grid min-h-screen place-items-center overflow-hidden bg-background px-4 text-on-surface">
+    <section className="grid min-h-96 place-items-center overflow-hidden rounded-lg bg-background px-4 text-on-surface">
       <div className="absolute left-[-10%] top-[-10%] size-[40%] rounded-full bg-overlay blur-[120px]" />
       <div className="absolute bottom-[-10%] right-[-10%] size-[40%] rounded-full bg-overlay blur-[120px]" />
       <div className="relative z-10 w-full max-w-[480px] animate-[fade-up_0.45s_ease-out]">
@@ -79,6 +79,6 @@ export function AnalyzingScreen({ progress, step, error, onCancel, onRetry }: { 
           </div>
         ) : null}
       </div>
-    </main>
+    </section>
   );
 }

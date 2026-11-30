@@ -6,28 +6,39 @@ export interface GitHubStreakResult {
   bestStreak: number;
   committedToday: boolean;
   weekActivity: boolean[]; // Mon..Sun (current UTC week)
+  totalCommits: number;
+}
+
+export interface GitHubProfileStats {
+  profileUrl?: string;
+  bio?: string;
+  totalCommits?: number;
+  totalRepos?: number;
+  totalPRs?: number;
+  totalDeployments?: number;
+  githubJoinedAt?: Date;
 }
 
 const GITHUB_USERNAME_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/;
 const DAY_MS = 86_400_000;
 
-function fetchContributionsHtml(username: string): Promise<string> {
+function httpsGetText(url: string, accept: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const req = https.request(
-      `https://github.com/users/${encodeURIComponent(username)}/contributions`,
+      url,
       {
         method: "GET",
         family: 4,
         timeout: 4_000,
         headers: {
           "User-Agent": "Neptune-DevLaunch/1.0",
-          Accept: "text/html",
+          Accept: accept,
         },
       },
       (res) => {
         if ((res.statusCode ?? 500) >= 400) {
           res.resume();
-          reject(new Error(`GitHub contributions returned ${res.statusCode}`));
+          reject(new Error(`GitHub returned ${res.statusCode}`));
           return;
         }
         const chunks: Buffer[] = [];
@@ -36,7 +47,7 @@ function fetchContributionsHtml(username: string): Promise<string> {
       }
     );
 
-    req.on("timeout", () => req.destroy(new Error("GitHub contributions request timed out")));
+    req.on("timeout", () => req.destroy(new Error("GitHub request timed out")));
     req.on("error", reject);
     req.end();
   });
@@ -52,7 +63,6 @@ export function parseContributionsCalendar(html: string): GitHubStreakResult | n
   const activeDaySet = new Set<number>();
   const allDays: number[] = [];
 
-  // GitHub renders contribution cells with data-date="YYYY-MM-DD" and data-level="0..4"
   const tagRe = /<(?:td|rect)[^>]*data-date="(\d{4}-\d{2}-\d{2})"[^>]*>/g;
   let match: RegExpExecArray | null;
   while ((match = tagRe.exec(html)) !== null) {
@@ -71,6 +81,12 @@ export function parseContributionsCalendar(html: string): GitHubStreakResult | n
   }
 
   if (allDays.length === 0) return null;
+
+  const plainText = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const headingMatch = plainText.match(/([\d,]+)\s+contributions?\s+in\s+the\s+last\s+year/i);
+  const totalCommits = headingMatch
+    ? Number(headingMatch[1].replace(/,/g, "")) || activeDaySet.size
+    : activeDaySet.size;
 
   const now = new Date();
   const todayMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
@@ -111,6 +127,7 @@ export function parseContributionsCalendar(html: string): GitHubStreakResult | n
     bestStreak,
     committedToday,
     weekActivity,
+    totalCommits,
   };
 }
 
@@ -121,10 +138,127 @@ export async function fetchGitHubCommitStreak(
   if (!GITHUB_USERNAME_RE.test(clean)) return null;
 
   try {
-    const html = await fetchContributionsHtml(clean);
+    const html = await httpsGetText(
+      `https://github.com/users/${encodeURIComponent(clean)}/contributions`,
+      "text/html"
+    );
     return parseContributionsCalendar(html);
   } catch {
     return null;
   }
 }
 
+export async function fetchGitHubProfileStats(
+  username: string
+): Promise<GitHubProfileStats | null> {
+  const clean = username.trim();
+  if (!GITHUB_USERNAME_RE.test(clean)) return null;
+
+  const encoded = encodeURIComponent(clean);
+  const [userRes, prRes, commitsRes, reposRes] = await Promise.allSettled([
+    httpsGetText(`https://api.github.com/users/${encoded}`, "application/vnd.github+json"),
+    httpsGetText(
+      `https://api.github.com/search/issues?q=${encodeURIComponent(`author:${clean} type:pr`)}&per_page=1`,
+      "application/vnd.github+json"
+    ),
+    httpsGetText(
+      `https://api.github.com/search/commits?q=${encodeURIComponent(`author:${clean}`)}&per_page=1`,
+      "application/vnd.github+json"
+    ),
+    httpsGetText(
+      `https://api.github.com/users/${encoded}/repos?per_page=100&type=owner`,
+      "application/vnd.github+json"
+    ),
+  ]);
+
+  const stats: GitHubProfileStats = {};
+
+  if (userRes.status === "fulfilled") {
+    try {
+      const userData = JSON.parse(userRes.value) as {
+        html_url?: string;
+        bio?: string | null;
+        public_repos?: number;
+        created_at?: string;
+      };
+      if (typeof userData.html_url === "string") stats.profileUrl = userData.html_url;
+      if (typeof userData.bio === "string" && userData.bio.trim()) stats.bio = userData.bio.trim();
+      if (typeof userData.public_repos === "number") stats.totalRepos = userData.public_repos;
+      if (typeof userData.created_at === "string") {
+        const parsed = new Date(userData.created_at);
+        if (!Number.isNaN(parsed.getTime())) stats.githubJoinedAt = parsed;
+      }
+    } catch {
+      // Ignore malformed JSON
+    }
+  }
+
+  if (prRes.status === "fulfilled") {
+    try {
+      const prData = JSON.parse(prRes.value) as { total_count?: number };
+      if (typeof prData.total_count === "number") stats.totalPRs = prData.total_count;
+    } catch {
+      // Ignore malformed JSON
+    }
+  }
+
+  if (commitsRes.status === "fulfilled") {
+    try {
+      const commitData = JSON.parse(commitsRes.value) as { total_count?: number };
+      if (typeof commitData.total_count === "number") stats.totalCommits = commitData.total_count;
+    } catch {
+      // Ignore malformed JSON
+    }
+  }
+
+  // Also sum per-year GitHub profile contributions (includes private contributions if enabled).
+  const currentYear = new Date().getUTCFullYear();
+  const joinYear = stats.githubJoinedAt ? stats.githubJoinedAt.getUTCFullYear() : currentYear;
+  const startYear = Math.max(joinYear, currentYear - 5);
+  const years = Array.from(
+    { length: Math.max(1, currentYear - startYear + 1) },
+    (_, i) => startYear + i
+  );
+  const yearResults = await Promise.allSettled(
+    years.map((year) =>
+      httpsGetText(
+        `https://github.com/users/${encoded}/contributions?from=${year}-01-01&to=${year}-12-31`,
+        "text/html"
+      )
+    )
+  );
+  let yearlySum = 0;
+  let parsedAnyYear = false;
+  for (const res of yearResults) {
+    if (res.status !== "fulfilled") continue;
+    const text = res.value.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    const m = text.match(/([\d,]+)\s+contributions?\s+in\s+\d{4}/i);
+    if (m) {
+      yearlySum += Number(m[1].replace(/,/g, "")) || 0;
+      parsedAnyYear = true;
+    }
+  }
+  if (parsedAnyYear) {
+    stats.totalCommits = Math.max(stats.totalCommits ?? 0, yearlySum);
+  }
+
+  if (reposRes.status === "fulfilled") {
+    try {
+      const reposData = JSON.parse(reposRes.value) as Array<{
+        homepage?: string | null;
+        has_pages?: boolean;
+      }>;
+      if (Array.isArray(reposData)) {
+        stats.totalDeployments = reposData.filter(
+          (r) =>
+            (typeof r.homepage === "string" && r.homepage.trim().length > 0) ||
+            r.has_pages === true
+        ).length;
+      }
+    } catch {
+      // Ignore malformed JSON
+    }
+  }
+
+  return Object.keys(stats).length > 0 ? stats : null;
+}
