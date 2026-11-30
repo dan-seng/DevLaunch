@@ -1,12 +1,21 @@
 import "server-only";
-import { Schema, model, models, type HydratedDocument, type Model } from "mongoose";
+import { Schema, deleteModel, model, models, type HydratedDocument, type Model } from "mongoose";
 
 export interface UserAttrs {
   githubId: string;
   username: string;
+  name?: string;
   avatarUrl?: string;
+  profileUrl?: string;
+  bio?: string;
+  bioCustomized?: boolean;
   streakCount?: number;
   bestStreak?: number;
+  totalCommits?: number;
+  totalPRs?: number;
+  totalDeployments?: number;
+  totalRepos?: number;
+  githubJoinedAt?: Date;
   lastActiveDate?: Date;
   githubStreakSyncedAt?: Date;
   githubWeekActivity?: boolean[];
@@ -24,9 +33,18 @@ const UserSchema = new Schema<UserAttrs>(
   {
     githubId: { type: String, required: true, unique: true },
     username: { type: String, required: true, unique: true },
+    name: { type: String, trim: true, maxlength: 80 },
     avatarUrl: { type: String },
+    profileUrl: { type: String },
+    bio: { type: String, trim: true, maxlength: 280 },
+    bioCustomized: { type: Boolean, default: false },
     streakCount: { type: Number, default: 0 },
     bestStreak: { type: Number, default: 0 },
+    totalCommits: { type: Number, default: 0 },
+    totalPRs: { type: Number, default: 0 },
+    totalDeployments: { type: Number, default: 0 },
+    totalRepos: { type: Number, default: 0 },
+    githubJoinedAt: { type: Date },
     lastActiveDate: { type: Date },
     githubStreakSyncedAt: { type: Date },
     githubWeekActivity: { type: [Boolean], default: undefined },
@@ -35,6 +53,12 @@ const UserSchema = new Schema<UserAttrs>(
   { timestamps: true, collection: "neptune_users" }
 );
 
+if (
+  models.User &&
+  (models.User.collection.name !== "neptune_users" || !models.User.schema.path("totalPRs"))
+) {
+  deleteModel("User");
+}
+
 export const User: Model<UserAttrs> =
   (models.User as Model<UserAttrs> | undefined) ?? model<UserAttrs>("User", UserSchema);
-

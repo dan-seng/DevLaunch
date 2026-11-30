@@ -15,8 +15,16 @@ export default async function ProfilePage() {
   }
 
   let username = session.user.name?.trim() || "GitHub user";
+  let name = username;
   let avatarUrl = session.user.image ?? undefined;
+  let profileUrl = `https://github.com/${encodeURIComponent(username)}`;
+  let bio: string | undefined;
   let memberSince: string | undefined;
+  let githubJoinedAt: string | undefined;
+  let totalCommits = 0;
+  let totalPRs = 0;
+  let totalDeployments = 0;
+  let totalRepos = 0;
   let scanCount = 0;
   let averageScore = 0;
   let topLanguages: string[] = [];
@@ -37,8 +45,16 @@ export default async function ProfilePage() {
 
       if (userDoc) {
         username = userDoc.username || username;
+        name = userDoc.name?.trim() || username;
         avatarUrl = userDoc.avatarUrl || avatarUrl;
+        profileUrl = userDoc.profileUrl || `https://github.com/${encodeURIComponent(username)}`;
+        bio = userDoc.bio;
         memberSince = userDoc.createdAt?.toISOString();
+        githubJoinedAt = userDoc.githubJoinedAt?.toISOString();
+        totalCommits = userDoc.totalCommits ?? 0;
+        totalPRs = userDoc.totalPRs ?? 0;
+        totalDeployments = userDoc.totalDeployments ?? 0;
+        totalRepos = userDoc.totalRepos ?? 0;
       }
       scanCount = count;
       recentScans = scanDocs.slice(0, 5).map((doc) => serializeScanSummary(doc));
@@ -66,9 +82,17 @@ export default async function ProfilePage() {
   return (
     <ProfileShell
       data={{
+        name,
         username,
         avatarUrl,
+        profileUrl,
+        bio,
         memberSince,
+        githubJoinedAt,
+        totalCommits,
+        totalPRs,
+        totalDeployments,
+        totalRepos,
         scanCount,
         averageScore,
         topLanguages,
