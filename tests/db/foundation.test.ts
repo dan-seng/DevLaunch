@@ -8,6 +8,13 @@ import { migrate, collectionNames } from "../../lib/db/migrations";
 import { databaseReadiness } from "../../lib/db/readiness";
 import { users, repositories, repository } from "../../lib/db/repositories";
 import { schemas } from "../../lib/db/models";
+import mongoose from "mongoose";
+import { saveUserScan, scanToAnalysisResult } from "../../lib/scan-persistence";
+import { connectDB } from "../../lib/mongodb";
+import { User } from "../../models/User";
+import { Scan } from "../../models/Scan";
+import { Post } from "../../models/Post";
+import { publishPost } from "../../lib/publish-post";
 
 test("MongoDB foundation: real isolated database", async (t) => {
   const uri = process.env.MONGODB_TEST_URI;
@@ -35,6 +42,37 @@ test("MongoDB foundation: real isolated database", async (t) => {
       assert.equal((await databaseReadiness()).ready, true);
     });
     const workspaceId = new ObjectId();
+    await t.test("a fresh scan is saved to its owner's history before AI summary generation", async (scanTest) => {
+      try {
+        await connectDB();
+        const user = await User.create({ githubId: "123", username: "fixture" });
+        const id = await saveUserScan(user.id, {
+          analysisId: "test-analysis", projectName: "fixture", summary: "", readme: "",
+          frameworks: { frontend: null, backend: null, database: null, authentication: null, deployment: null },
+          languages: [], languageDistribution: [], statistics: { files: 1, folders: 0, linesOfCode: 1, totalSize: 12 },
+          structure: [], insights: { health: 50, maintainability: 50, documentation: 50, architecture: 50 },
+          dependencies: [], entryPoints: [], repoPath: "/fixture",
+        }, "https://github.com/example/fixture");
+        assert.ok(id);
+        const stored = await Scan.findOne({ _id: id, userId: user._id }).lean().orFail();
+        assert.equal(scanToAnalysisResult(stored).analysisId, "test-analysis");
+        assert.equal(stored.summary, "");
+        await scanTest.test("posts persist with the authenticated author and only owned attachments", async () => {
+          const published = await publishPost(user.id, { text: "  First scan  ", scanId: id });
+          assert.equal(published.status, 201);
+          const post = await Post.findById(published.id).lean().orFail();
+          assert.equal(post.userId.toString(), user.id);
+          assert.equal(post.text, "First scan");
+          assert.equal(post.scanId?.toString(), id);
+          assert.equal((await publishPost(user.id, { text: "Text only" })).status, 201);
+          assert.equal((await publishPost(user.id, { scanId: id })).status, 201);
+          assert.equal((await publishPost(user.id, { text: " " })).status, 400);
+          assert.equal((await publishPost(user.id, { text: "Forged", userId: new ObjectId() })).status, 400);
+          assert.equal((await publishPost(new ObjectId().toString(), { scanId: id })).status, 404);
+          assert.equal(await Post.countDocuments(), 3);
+        });
+      } finally { await mongoose.disconnect(); }
+    });
     const repositoryId = new ObjectId();
     const analysisId = new ObjectId();
     const fixtures = {
