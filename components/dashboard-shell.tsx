@@ -25,6 +25,7 @@ import {
   Search,
   Share2,
   Sparkles,
+  Trash2,
   Trophy,
   User as UserIcon,
 } from "lucide-react";
@@ -97,9 +98,13 @@ function scoreColor(score: number): string {
 export function DashboardShell({
   data,
   initialSection = "home",
+  initialAttachId,
+  children,
 }: {
   data: DashboardData;
   initialSection?: SidebarSection;
+  initialAttachId?: string;
+  children?: React.ReactNode;
 }) {
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
@@ -108,10 +113,23 @@ export function DashboardShell({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [composerText, setComposerText] = useState("");
+  const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState("");
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [attachedScanId, setAttachedScanId] = useState<string | null>(
+    initialAttachId && data.viewerScans.some((s) => s.id === initialAttachId)
+      ? initialAttachId
+      : null
+  );
   const [likedIds, setLikedIds] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const attachedScan = useMemo(
+    () => data.viewerScans.find((s) => s.id === attachedScanId) ?? null,
+    [data.viewerScans, attachedScanId]
+  );
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 60_000);
@@ -127,15 +145,16 @@ export function DashboardShell({
     if (feedTab === "following") return [];
     let list = data.feed;
     if (feedTab === "showcases") {
-      list = list.filter((item) => item.score >= 70);
+      list = list.filter((item) => typeof item.score === "number" && item.score >= 70);
     }
     const q = searchQuery.trim().toLowerCase();
     if (q) {
       list = list.filter(
         (item) =>
-          `${item.repoOwner}/${item.repoName}`.toLowerCase().includes(q) ||
           item.username.toLowerCase().includes(q) ||
-          item.summary.toLowerCase().includes(q)
+          `${item.caption ?? ""} ${item.repoOwner ?? ""}/${item.repoName ?? ""} ${item.summary ?? ""}`
+            .toLowerCase()
+            .includes(q)
       );
     }
     return list;
@@ -147,8 +166,40 @@ export function DashboardShell({
     setTimeout(() => setRefreshing(false), 600);
   }
 
+  async function publish() {
+    if (publishing || (!composerText.trim() && !attachedScan)) return;
+    setPublishing(true);
+    setPublishError("");
+    try {
+      const res = await fetch("/api/v1/posts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: composerText.trim(),
+          ...(attachedScan ? { scanId: attachedScan.id } : {}),
+        }),
+      });
+      if (!res.ok) throw new Error((await res.json()).error || "Could not publish post.");
+      setComposerText("");
+      setAttachedScanId(null);
+      router.refresh();
+    } catch (err) {
+      setPublishError(err instanceof Error ? err.message : "Could not publish post.");
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  async function handleDeletePost(postId: string) {
+    const res = await fetch(`/api/v1/posts/${postId}`, { method: "DELETE" });
+    if (res.ok) {
+      router.refresh();
+    }
+  }
+
   function handleCopyLink(item: DashboardFeedItem) {
-    const url = `${window.location.origin}/card/${item.id}`;
+    const target = item.scanId ? `/card/${item.scanId}` : "/dashboard";
+    const url = `${window.location.origin}${target}`;
     void navigator.clipboard?.writeText(url);
     setCopiedId(item.id);
     setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 1500);
@@ -183,7 +234,7 @@ export function DashboardShell({
         </div>
       </header>
 
-      <div className="mx-auto flex max-w-[1400px] gap-6 px-3 pb-24 pt-4 sm:px-6 lg:py-6">
+      <div className="flex w-full min-w-0 gap-6 pb-24 pt-4 lg:py-6">
         {/* Left Sidebar (Desktop) */}
         <aside
           className={`hidden shrink-0 flex-col justify-between self-start lg:sticky lg:top-6 lg:flex ${
@@ -350,7 +401,7 @@ export function DashboardShell({
         {/* Center Column */}
         <main className="min-w-0 flex-1 space-y-5">
           {/* Mobile horizontally scrolling widget strip */}
-          <div className="flex gap-3 overflow-x-auto pb-1 xl:hidden">
+          {section !== "scan" && <div className="flex gap-3 overflow-x-auto pb-1 xl:hidden">
             <div className="min-w-[230px] shrink-0 rounded-2xl border border-[#1E2936] bg-[#121820] p-4">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wider text-[#9CB0C4]">
@@ -383,10 +434,10 @@ export function DashboardShell({
                   : "Be #1 on this week's board"}
               </p>
             </button>
-          </div>
+          </div>}
 
           {section === "scan" ? (
-            <DashboardScanner onScanComplete={() => router.refresh()} />
+            children ?? <DashboardScanner onScanComplete={(id) => id ? router.push(`/workspace/${id}`) : router.refresh()} />
           ) : section === "compare" ? (
             <section className="rounded-2xl border border-[#1E2936] bg-[#121820] p-8 text-center">
               <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-[#FFB020]/15 text-[#FFB020]">
@@ -527,10 +578,78 @@ export function DashboardShell({
                     <input
                       type="text"
                       value={composerText}
+                      disabled={publishing}
+                      maxLength={2000}
+                      aria-label="Post text"
                       onChange={(e) => setComposerText(e.target.value)}
                       placeholder={`What did you ship today, ${data.viewer.username}?`}
                       className="w-full rounded-xl border border-[#1E2936] bg-[#0A0E12] px-4 py-2.5 text-sm text-[#F4F7F5] placeholder-[#7B8FA3] focus:border-[#1FD073] focus:outline-none"
                     />
+                    {attachedScan && (
+                      <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-[#1FD073]/40 bg-[#0A0E12] px-3.5 py-2.5 text-xs">
+                        <div className="min-w-0">
+                          <p className="truncate font-bold text-[#F4F7F5]">
+                            {attachedScan.repoOwner}/{attachedScan.repoName}
+                          </p>
+                          <p className="text-[11px] text-[#1FD073]">
+                            Score: {attachedScan.score}/100 · Ready to share
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <Link
+                            href={`/workspace/${attachedScan.id}`}
+                            className="font-semibold text-[#8FDCFF] hover:underline"
+                          >
+                            Workspace
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => setAttachedScanId(null)}
+                            className="font-semibold text-[#9CB0C4] hover:text-[#FF5C7A]"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {attachOpen && (
+                      <div className="mt-3 rounded-xl border border-[#1E2936] bg-[#0A0E12] p-2.5">
+                        <p className="mb-2 px-1 text-[11px] font-bold uppercase tracking-wider text-[#9CB0C4]">
+                          Choose a saved scan
+                        </p>
+                        {data.viewerScans.length === 0 ? (
+                          <div className="flex items-center justify-between px-1 py-1.5 text-xs text-[#9CB0C4]">
+                            <span>No saved scans yet.</span>
+                            <Link href="/scan" className="font-bold text-[#1FD073] hover:underline">
+                              Scan a repo →
+                            </Link>
+                          </div>
+                        ) : (
+                          <div className="space-y-1">
+                            {data.viewerScans.map((scan) => (
+                              <button
+                                key={scan.id}
+                                type="button"
+                                onClick={() => {
+                                  setAttachedScanId(scan.id);
+                                  setAttachOpen(false);
+                                }}
+                                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-[#121820]"
+                              >
+                                <span className="truncate font-semibold text-[#F4F7F5]">
+                                  {scan.repoOwner}/{scan.repoName}
+                                </span>
+                                <span className="shrink-0 font-bold text-[#1FD073]">
+                                  {scan.score}/100
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <Link
@@ -540,20 +659,20 @@ export function DashboardShell({
                           <Sparkles size={13} />
                           Scan &amp; share card
                         </Link>
-                        <Link
-                          href="/history"
-                          className="inline-flex items-center gap-1.5 rounded-xl border border-[#243242] bg-[#0A0E12] px-3 py-1.5 text-xs font-semibold text-[#9CB0C4] transition-colors hover:text-[#F4F7F5]"
+                        <button
+                          type="button"
+                          onClick={() => setAttachOpen((prev) => !prev)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-[#243242] bg-[#0A0E12] px-3 py-1.5 text-xs font-semibold text-[#9CB0C4] transition-colors hover:border-[#1FD073] hover:text-[#F4F7F5]"
                         >
                           Attach saved scan
-                        </Link>
+                        </button>
                       </div>
-                      <Link
-                        href="/scan"
-                        className="rounded-xl bg-[#1FD073] px-4 py-1.5 text-xs font-bold text-[#052E16]"
-                      >
-                        Post scan
-                      </Link>
+                      <button type="button" onClick={publish} disabled={publishing || (!composerText.trim() && !attachedScan)}
+                        className="rounded-xl bg-[#1FD073] px-4 py-1.5 text-xs font-bold text-[#052E16] disabled:opacity-50">
+                        {publishing ? "Publishing…" : "Publish post"}
+                      </button>
                     </div>
+                    {publishError && <p role="alert" className="mt-2 text-sm text-[#FF9AAE]">{publishError}</p>}
                   </div>
                 </div>
               </section>
@@ -640,12 +759,13 @@ export function DashboardShell({
                   {filteredFeed.map((item) => {
                     const liked = Boolean(likedIds[item.id]);
                     const copied = copiedId === item.id;
+                    const hasScanCard = Boolean(item.repoOwner && item.repoName && typeof item.score === "number");
                     return (
                       <article
                         key={item.id}
                         className="rounded-2xl border border-[#1E2936] bg-[#121820] p-5"
                       >
-                        <div className="mb-4 flex items-center justify-between gap-3">
+                        <div className="mb-3 flex items-center justify-between gap-3">
                           <div className="flex items-center gap-3">
                             <Avatar
                               username={item.username}
@@ -663,68 +783,96 @@ export function DashboardShell({
                                 </span>
                               </div>
                               <p className="text-xs text-[#9CB0C4]">
-                                Scanned{" "}
-                                <span className="font-semibold text-[#F4F7F5]">
-                                  {item.repoOwner}/{item.repoName}
-                                </span>
+                                {hasScanCard ? (
+                                  <>
+                                    {item.kind === "post" ? "Shared " : "Scanned "}
+                                    <span className="font-semibold text-[#F4F7F5]">
+                                      {item.repoOwner}/{item.repoName}
+                                    </span>
+                                  </>
+                                ) : (
+                                  "Posted an update"
+                                )}
                               </p>
                             </div>
                           </div>
-                          {item.streakCount > 0 && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-[#FFB020]/40 bg-[#FFB020]/10 px-2.5 py-0.5 text-xs font-bold text-[#FFB020]">
-                              <Flame size={11} />
-                              {item.streakCount}d
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Shareable-style Neptune Card Preview */}
-                        <div className="rounded-2xl border border-[#243242] bg-[#0A0E12] p-5">
-                          <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div>
-                              <div className="mb-1 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#1FD073]">
-                                <LogoMark size={16} />
-                                Neptune Scan Card
-                              </div>
-                              <h2
-                                className="text-lg font-bold text-[#F4F7F5]"
-                                style={{ fontFamily: "var(--font-display), sans-serif" }}
+                          <div className="flex items-center gap-2">
+                            {item.streakCount > 0 && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-[#FFB020]/40 bg-[#FFB020]/10 px-2.5 py-0.5 text-xs font-bold text-[#FFB020]">
+                                <Flame size={11} />
+                                {item.streakCount}d
+                              </span>
+                            )}
+                            {item.postId && item.isOwnedByViewer && (
+                              <button
+                                type="button"
+                                onClick={() => void handleDeletePost(item.postId!)}
+                                aria-label="Delete post"
+                                title="Delete post"
+                                className="inline-flex size-7 items-center justify-center rounded-lg text-[#7B8FA3] transition-colors hover:bg-[#1B2430] hover:text-[#FF5C7A]"
                               >
-                                {item.repoOwner}/{item.repoName}
-                              </h2>
-                            </div>
-                            <span
-                              className={`rounded-xl border px-3 py-1.5 text-sm font-extrabold ${scoreColor(item.score)}`}
-                            >
-                              {item.score}/100
-                            </span>
-                          </div>
-
-                          <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-[#C7D3DF]">
-                            {item.summary}
-                          </p>
-
-                          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap gap-1.5">
-                              {item.languages.map((lang) => (
-                                <span
-                                  key={lang}
-                                  className="rounded-lg border border-[#1E2936] bg-[#121820] px-2.5 py-1 text-[11px] font-semibold text-[#9CB0C4]"
-                                >
-                                  {lang}
-                                </span>
-                              ))}
-                            </div>
-                            {item.isOwnedByViewer && (
-                              <Link
-                                href={`/history/${item.id}`}
-                                className="text-xs font-bold text-[#1FD073] hover:underline"
-                              >
-                                Open full dashboard →
-                              </Link>
+                                <Trash2 size={13} />
+                              </button>
                             )}
                           </div>
                         </div>
+
+                        {item.caption && (
+                          <p className="mb-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-[#F4F7F5]">
+                            {item.caption}
+                          </p>
+                        )}
+
+                        {hasScanCard && (
+                          <div className="rounded-2xl border border-[#243242] bg-[#0A0E12] p-5">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <div>
+                                <div className="mb-1 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#1FD073]">
+                                  <LogoMark size={16} />
+                                  Neptune Scan Card
+                                </div>
+                                <h2
+                                  className="text-lg font-bold text-[#F4F7F5]"
+                                  style={{ fontFamily: "var(--font-display), sans-serif" }}
+                                >
+                                  {item.repoOwner}/{item.repoName}
+                                </h2>
+                              </div>
+                              <span
+                                className={`rounded-xl border px-3 py-1.5 text-sm font-extrabold ${scoreColor(item.score!)}`}
+                              >
+                                {item.score}/100
+                              </span>
+                            </div>
+
+                            {item.summary && (
+                              <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-[#C7D3DF]">
+                                {item.summary}
+                              </p>
+                            )}
+
+                            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap gap-1.5">
+                                {item.languages.map((lang) => (
+                                  <span
+                                    key={lang}
+                                    className="rounded-lg border border-[#1E2936] bg-[#121820] px-2.5 py-1 text-[11px] font-semibold text-[#9CB0C4]"
+                                  >
+                                    {lang}
+                                  </span>
+                                ))}
+                              </div>
+                              {item.isOwnedByViewer && item.scanId && (
+                                <Link
+                                  href={`/workspace/${item.scanId}`}
+                                  className="text-xs font-bold text-[#1FD073] hover:underline"
+                                >
+                                  Open workspace →
+                                </Link>
+                              )}
+                            </div>
+                          </div>
+                        )}
 
                         {/* Card Footer Actions */}
                         <div className="mt-3 flex items-center justify-between pt-1 text-xs text-[#9CB0C4]">
@@ -746,20 +894,24 @@ export function DashboardShell({
                             </span>
                           </div>
                           <div className="flex items-center gap-3">
-                            <Link
-                              href={`/card/${item.id}`}
-                              className="inline-flex items-center gap-1 font-semibold transition-colors hover:text-[#1FD073]"
-                            >
-                              <ExternalLink size={13} />
-                              Card
-                            </Link>
-                            <a
-                              href={`/api/v1/cards/${item.id}/image?format=square&download=1`}
-                              className="inline-flex items-center gap-1 font-semibold transition-colors hover:text-[#1FD073]"
-                            >
-                              <Download size={13} />
-                              PNG
-                            </a>
+                            {item.scanId && (
+                              <>
+                                <Link
+                                  href={`/card/${item.scanId}`}
+                                  className="inline-flex items-center gap-1 font-semibold transition-colors hover:text-[#1FD073]"
+                                >
+                                  <ExternalLink size={13} />
+                                  Card
+                                </Link>
+                                <a
+                                  href={`/api/v1/cards/${item.scanId}/image?format=square&download=1`}
+                                  className="inline-flex items-center gap-1 font-semibold transition-colors hover:text-[#1FD073]"
+                                >
+                                  <Download size={13} />
+                                  PNG
+                                </a>
+                              </>
+                            )}
                             <button
                               type="button"
                               onClick={() => handleCopyLink(item)}
@@ -780,7 +932,7 @@ export function DashboardShell({
         </main>
 
         {/* Right Rail (Desktop) */}
-        <aside className="hidden w-[310px] shrink-0 space-y-4 self-start xl:sticky xl:top-6 xl:block">
+        {section !== "scan" && <aside className="hidden w-[310px] shrink-0 space-y-4 self-start xl:sticky xl:top-6 xl:block">
           {/* Streak Card */}
           <div className="rounded-2xl border border-[#1E2936] bg-[#121820] p-5">
             <div className="flex items-center justify-between">
@@ -911,13 +1063,53 @@ export function DashboardShell({
                 : `@${data.viewer.username} is scanning now`}
             </p>
           </div>
-        </aside>
+
+          {/* Recent Scans Card */}
+          <div className="rounded-2xl border border-[#1E2936] bg-[#121820] p-5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#9CB0C4]">
+                Recent Scans
+              </span>
+              <Link
+                href="/history"
+                className="text-xs font-bold text-[#1FD073] hover:underline"
+              >
+                History →
+              </Link>
+            </div>
+            <div className="mt-3 space-y-2">
+              {data.viewerScans.length === 0 ? (
+                <p className="text-xs text-[#9CB0C4]">
+                  No scans yet.{" "}
+                  <Link href="/scan" className="font-bold text-[#1FD073] hover:underline">
+                    Scan a repo
+                  </Link>
+                </p>
+              ) : (
+                data.viewerScans.slice(0, 4).map((scan) => (
+                  <Link
+                    key={scan.id}
+                    href={`/workspace/${scan.id}`}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-[#1E2936] bg-[#0A0E12] px-3 py-2 text-xs transition-colors hover:border-[#1FD073]"
+                  >
+                    <span className="truncate font-semibold text-[#F4F7F5]">
+                      {scan.repoOwner}/{scan.repoName}
+                    </span>
+                    <span className="shrink-0 font-bold text-[#1FD073]">
+                      {scan.score}/100
+                    </span>
+                  </Link>
+                ))
+              )}
+            </div>
+          </div>
+        </aside>}
       </div>
 
       {/* Floating Ask Neptune button */}
       <Link
         href="/scan"
-        className="fixed bottom-20 right-5 z-30 inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#1FD073] px-4 py-2.5 text-xs font-bold text-[#052E16] shadow-[0_4px_0_0_#118B4B] transition-transform hover:-translate-y-0.5 lg:bottom-6"
+        className={section === "scan" ? "hidden" : "fixed bottom-20 right-5 z-30 inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#1FD073] px-4 py-2.5 text-xs font-bold text-[#052E16] shadow-[0_4px_0_0_#118B4B] transition-transform hover:-translate-y-0.5 lg:bottom-6"}
       >
         <MessageSquare size={15} />
         Ask Neptune
