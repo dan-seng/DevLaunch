@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { analyzeRepository } from "@/services/analysis.service";
+import { auth } from "@/auth";
+import { saveUserScan } from "@/lib/scan-persistence";
 
 export async function POST(request: NextRequest) {
   try {
+    const session = await auth();
     const body = await request.json();
     const { url } = body;
 
@@ -21,7 +24,20 @@ export async function POST(request: NextRequest) {
           const result = await analyzeRepository(url, (step) => {
             send({ type: "progress", step });
           });
-          send({ type: "result", data: result });
+          let scanId: string | null = null;
+          if (session?.user?.id) {
+            try {
+              scanId = await saveUserScan(
+                session.user.id,
+                result,
+                url,
+                session.user.githubId
+              );
+            } catch (saveError) {
+              console.error("Failed to save scan history:", saveError);
+            }
+          }
+          send({ type: "result", data: result, scanId });
         } catch (error) {
           const message = error instanceof Error ? error.message : "Analysis failed";
           send({ type: "error", message });
