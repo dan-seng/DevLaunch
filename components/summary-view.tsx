@@ -159,7 +159,7 @@ export function SummaryView({ analysisResult, openSource }: {
             {summaryText ? <MarkdownRenderer text={body} /> : (
               <div className="flex min-h-56 flex-col items-center justify-center text-center">
                 {loading ? <Sparkles size={24} className="mb-3 animate-pulse text-overview-ai" /> : <FileCode2 size={26} className="mb-3 text-overview-source" />}
-                <p className="max-w-md text-sm leading-relaxed text-on-surface-variant">{loading ? "Tracing project purpose, important modules, and how the pieces connect." : "Ask Reporbit to explain the project’s purpose, key modules, important flows, and notable implementation details."}</p>
+                <p className="max-w-md text-sm leading-relaxed text-on-surface-variant">{loading ? "Tracing project purpose, important modules, and how the pieces connect." : "Ask Neptune to explain the project’s purpose, key modules, important flows, and notable implementation details."}</p>
               </div>
             )}
           </div>

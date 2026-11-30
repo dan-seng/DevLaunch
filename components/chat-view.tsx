@@ -156,7 +156,7 @@ export function ChatView({
                 <div className="mb-6 flex size-11 items-center justify-center rounded-xl border border-overview-ai/30 bg-overview-ai/10 text-overview-ai"><Zap size={20} /></div>
                 <p className="text-xs font-medium uppercase tracking-wider text-overview-ai">Repository code assistant</p>
                 <h2 className="mt-2 text-2xl font-semibold tracking-tight text-on-surface">What do you want to understand?</h2>
-                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-on-surface-variant">Ask about a feature, route, symbol, or code path. Reporbit searches the scanned source and includes links to the files it used.</p>
+                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-on-surface-variant">Ask about a feature, route, symbol, or code path. Neptune searches the scanned source and includes links to the files it used.</p>
                 <div className="mt-6 grid gap-2 sm:grid-cols-2">{starterQuestions.map((prompt) => <button key={prompt} type="button" onClick={() => { setChatInput(prompt); textareaRef.current?.focus(); }} className="rounded-xl border border-outline-variant bg-surface-container-low p-3 text-left text-xs leading-relaxed text-on-surface-variant transition-colors hover:border-overview-ai/50 hover:bg-surface-container-high hover:text-on-surface">{prompt}</button>)}</div>
               </div>
             ) : null}
@@ -172,7 +172,7 @@ export function ChatView({
                       </div>
                     )}
                     <span className={`text-xs ${msg.from === "AI" ? "font-semibold uppercase tracking-wider text-on-surface/70" : "font-semibold text-on-surface/70"}`}>
-                      {msg.from === "AI" ? "Reporbit AI" : "You"}
+                      {msg.from === "AI" ? "Neptune AI" : "You"}
                     </span>
                     {msg.from === "AI" && (
                       <div className="ml-2 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
@@ -218,7 +218,7 @@ export function ChatView({
                       <Zap size={13} className="text-on-surface" />
                     </div>
                     <span className="text-xs font-semibold uppercase tracking-wider text-on-surface/70">
-                      Reporbit AI
+                      Neptune AI
                     </span>
                   </div>
                   <div className="rounded-2xl rounded-tl-sm border border-outline-variant/30 bg-surface-container-low/60 px-6 py-5 shadow-xl">

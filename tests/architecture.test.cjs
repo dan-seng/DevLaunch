@@ -236,11 +236,11 @@ test('elapsed-time guard reports partial analysis', (t) => {
   assert.ok(graph.diagnostics.some((d) => /time budget/.test(d.message)));
 });
 test('current DevLaunch source spot-check matches manually inspected imports', (t) => {
-  const paths = ['tsconfig.json', 'package.json', 'app/page.tsx', 'components/dashboard.tsx', 'components/landing-page.tsx', 'hooks/use-local-storage.ts', 'lib/analysis-types.ts', 'lib/repository-snapshot.ts', 'data/types.ts'];
+  const paths = ['tsconfig.json', 'package.json', 'components/scan-workspace.tsx', 'components/dashboard.tsx', 'components/scan-form.tsx', 'hooks/use-local-storage.ts', 'lib/analysis-types.ts', 'lib/repository-snapshot.ts', 'data/types.ts'];
   const files = Object.fromEntries(paths.map((path) => [path, readFileSync(join(__dirname, '..', path), 'utf8')]));
   const graph = fixture(t, files).analyze();
-  const appTargets = edgeRows(graph).filter((edge) => edge[0] === 'app/page.tsx').map((edge) => edge[1]).sort();
-  assert.deepEqual(appTargets, ['components/dashboard.tsx', 'components/landing-page.tsx', 'data/types.ts', 'hooks/use-local-storage.ts', 'lib/analysis-types.ts']);
+  const appTargets = edgeRows(graph).filter((edge) => edge[0] === 'components/scan-workspace.tsx').map((edge) => edge[1]).sort();
+  assert.deepEqual(appTargets, ['components/dashboard.tsx', 'components/scan-form.tsx', 'data/types.ts', 'hooks/use-local-storage.ts', 'lib/analysis-types.ts']);
   assert.ok(graph.imports.some((entry) => entry.specifier === '@/components/analyzing-screen' && entry.status === 'unresolved'));
   assert.ok(graph.imports.some((entry) => entry.specifier === 'react' && entry.status === 'external'));
 });

@@ -18,12 +18,12 @@ export interface BrandConfig {
  * maintained separately and are not derived from this display name.
  */
 export const brand: BrandConfig = {
-  productName: "Reporbit",
-  shortName: "Reporbit",
+  productName: "NEPTUNE",
+  shortName: "Neptune",
   tagline: "Understand any codebase. Visually.",
   secondaryTagline: "Your codebase, in perspective.",
   description:
-    "Codebase intelligence platform with interactive architecture mapping, deep structure exploration, and grounded AI analysis.",
+    "Developer platform for GitHub repository analysis, project comparison, developer leaderboards, and shareable GitHub profile ranking cards.",
   canonicalUrl: "https://devlaunch.dev",
   featureLabel: "Architecture Map",
   social: {

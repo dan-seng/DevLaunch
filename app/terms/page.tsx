@@ -8,7 +8,7 @@ export default function TermsPage() {
         <Link href="/" className="flex items-center gap-3">
           <LogoMark />
           <span className="text-base font-bold tracking-tight text-on-surface">
-            Reporbit
+            Neptune
           </span>
         </Link>
       </header>
@@ -32,7 +32,7 @@ export default function TermsPage() {
               1. Acceptance of Terms
             </h2>
             <p>
-              By using Reporbit, you agree to these Terms of Service. If you
+              By using Neptune, you agree to these Terms of Service. If you
               do not agree, do not use the service. These terms may be updated
               at any time; continued use after changes constitutes acceptance.
             </p>
@@ -43,7 +43,7 @@ export default function TermsPage() {
               2. Service Description
             </h2>
             <p className="mb-3">
-              Reporbit is a web-based tool that analyzes public GitHub
+              Neptune is a web-based tool that analyzes public GitHub
               repositories and provides structural, technological, and
               AI-generated insights. The service is provided &quot;as is&quot;
               without warranty of any kind.
@@ -62,7 +62,7 @@ export default function TermsPage() {
             <p className="mb-3">You agree not to:</p>
             <ul className="list-disc space-y-1 pl-5 text-on-surface/70">
               <li>
-                Use Reporbit to analyze private repositories without proper
+                Use Neptune to analyze private repositories without proper
                 authorization;
               </li>
               <li>
@@ -84,10 +84,10 @@ export default function TermsPage() {
               4. Intellectual Property
             </h2>
             <p>
-              Reporbit does not claim ownership over any repository content
+              Neptune does not claim ownership over any repository content
               you analyze. All repository code and data remain the property of
-              their respective owners. The Reporbit platform, its code, and
-              its branding are the property of the Reporbit project.
+              their respective owners. The Neptune platform, its code, and
+              its branding are the property of the Neptune project.
             </p>
           </section>
 
@@ -96,7 +96,7 @@ export default function TermsPage() {
               5. Limitation of Liability
             </h2>
             <p>
-              Reporbit is provided free of charge and without warranty. In no
+              Neptune is provided free of charge and without warranty. In no
               event shall the project contributors be liable for any damages
               arising from the use or inability to use the service, including
               but not limited to data loss or business interruption.
@@ -108,7 +108,7 @@ export default function TermsPage() {
               6. Third-Party Services
             </h2>
             <p>
-              Reporbit relies on the GitHub API and Google Gemini API. Your
+              Neptune relies on the GitHub API and Google Gemini API. Your
               use of these services is subject to their respective terms of
               service. We are not responsible for the availability, accuracy,
               or functionality of these third-party services.
@@ -148,7 +148,7 @@ export default function TermsPage() {
 
       <footer className="border-t border-outline-variant/30 bg-surface-container-low">
         <div className="mx-auto flex max-w-[1440px] items-center justify-between px-5 py-6 text-xs text-on-surface-variant/70 md:px-8">
-          <span>&copy; {new Date().getFullYear()} Reporbit</span>
+          <span>&copy; {new Date().getFullYear()} Neptune</span>
           <div className="flex gap-4">
             <Link href="/privacy" className="transition-colors hover:text-on-surface">
               Privacy
