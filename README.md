@@ -1,4 +1,4 @@
-# Reporbit
+# Neptune
 
 Deployment status, Docker instructions, release blockers, and verification commands:
 [Deployment Readiness](docs/deployment.md).
@@ -203,7 +203,7 @@ built-in test APIs, compiling to a temporary directory removed after the run.
 The reusable engine is provided by the private npm workspace package
 `@devlaunch/architecture-core`. Its public `analyzeSnapshot(sourceRoot, snapshot,
 optionalLimits)` API reads the existing downloaded source;
-it does not fetch files, execute code, install packages, or load Reporbit's
+it does not fetch files, execute code, install packages, or load Neptune's
 host dependencies to resolve repository imports. Each analyzed file must match
 its manifest's Git blob hash and byte count.
 
