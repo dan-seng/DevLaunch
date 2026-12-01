@@ -16,6 +16,10 @@ export interface GitHubProfileStats {
   totalRepos?: number;
   totalPRs?: number;
   totalDeployments?: number;
+  totalStars?: number;
+  totalForks?: number;
+  languageCount?: number;
+  topLanguages?: string[];
   githubJoinedAt?: Date;
 }
 
@@ -247,6 +251,9 @@ export async function fetchGitHubProfileStats(
       const reposData = JSON.parse(reposRes.value) as Array<{
         homepage?: string | null;
         has_pages?: boolean;
+        stargazers_count?: number;
+        forks_count?: number;
+        language?: string | null;
       }>;
       if (Array.isArray(reposData)) {
         stats.totalDeployments = reposData.filter(
@@ -254,6 +261,24 @@ export async function fetchGitHubProfileStats(
             (typeof r.homepage === "string" && r.homepage.trim().length > 0) ||
             r.has_pages === true
         ).length;
+        stats.totalStars = reposData.reduce(
+          (sum, r) => sum + (typeof r.stargazers_count === "number" ? r.stargazers_count : 0),
+          0
+        );
+        stats.totalForks = reposData.reduce(
+          (sum, r) => sum + (typeof r.forks_count === "number" ? r.forks_count : 0),
+          0
+        );
+        const langFreq = new Map<string, number>();
+        for (const r of reposData) {
+          const lang = r.language?.trim();
+          if (lang) langFreq.set(lang, (langFreq.get(lang) ?? 0) + 1);
+        }
+        stats.languageCount = langFreq.size;
+        stats.topLanguages = Array.from(langFreq.entries())
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 8)
+          .map(([lang]) => lang);
       }
     } catch {
       // Ignore malformed JSON

@@ -1,5 +1,7 @@
 import "server-only";
 import { Types } from "mongoose";
+import { getLeaderboards } from "./leaderboards";
+import { ACTIVITY_POINTS } from "./rankings";
 import { connectDB } from "@/lib/mongodb";
 import { fetchGitHubCommitStreak, fetchGitHubProfileStats } from "@/lib/github-streak";
 import { serializeScanSummary, type SavedScanSummary } from "@/lib/scan-persistence";
@@ -28,6 +30,7 @@ export interface DashboardFeedItem {
 }
 
 export interface LeaderboardEntry {
+  rank: number;
   userId: string;
   username: string;
   avatarUrl?: string;
@@ -49,6 +52,7 @@ export interface DashboardData {
   feed: DashboardFeedItem[];
   viewerScans: SavedScanSummary[];
   leaderboard: LeaderboardEntry[];
+  repositories: { name: string; score: number; revision: string; rank: number }[];
   activeUsers: { id: string; username: string; avatarUrl?: string }[];
   weeklyResetIso: string;
 }
@@ -86,7 +90,9 @@ async function resolveGitHubStreak(
     Date.now() - syncedAt.getTime() < STREAK_CACHE_TTL_MS &&
     Array.isArray(cachedWeek) &&
     cachedWeek.length === 7 &&
-    viewerDoc?.githubJoinedAt instanceof Date;
+    viewerDoc?.githubJoinedAt instanceof Date &&
+    typeof viewerDoc?.languageCount === "number" &&
+    Array.isArray(viewerDoc?.topLanguages);
 
   if (isFresh && viewerDoc) {
     return {
@@ -136,14 +142,28 @@ async function resolveGitHubStreak(
       if (typeof fetchedProfile.totalDeployments === "number") {
         updateFields.totalDeployments = fetchedProfile.totalDeployments;
       }
+      if (typeof fetchedProfile.totalStars === "number") {
+        updateFields.totalStars = fetchedProfile.totalStars;
+      }
+      if (typeof fetchedProfile.totalForks === "number") {
+        updateFields.totalForks = fetchedProfile.totalForks;
+      }
+      if (typeof fetchedProfile.languageCount === "number") {
+        updateFields.languageCount = fetchedProfile.languageCount;
+      }
+      if (Array.isArray(fetchedProfile.topLanguages)) {
+        updateFields.topLanguages = fetchedProfile.topLanguages;
+      }
       if (fetchedProfile.githubJoinedAt) {
         updateFields.githubJoinedAt = fetchedProfile.githubJoinedAt;
       }
     }
 
-    await User.findByIdAndUpdate(viewerObjectId, {
-      $set: updateFields,
-    }).catch(() => undefined);
+    await User.findByIdAndUpdate(
+      viewerObjectId,
+      { $set: updateFields },
+      { strict: false }
+    ).catch(() => undefined);
 
     if (fetchedStreak) {
       return {
@@ -189,6 +209,7 @@ export async function getDashboardData(
       feed: [],
       viewerScans: [],
       leaderboard: [],
+      repositories: [],
       activeUsers: [],
       weeklyResetIso: nextMondayUtcIso(),
     };
@@ -214,12 +235,13 @@ export async function getDashboardData(
   const { streakCount, bestStreak, committedToday, weekActivity } =
     await resolveGitHubStreak(viewerObjectId, viewerDoc, username);
 
-  const computedPoints = viewerScansDocs.reduce(
-    (sum, s) => sum + 25 + Math.max(0, Math.round(s.score)),
-    0
-  );
+  const uniqueCommits = new Set<string>();
+  for (const scan of viewerScansDocs) {
+    const scoring = (scan.metrics as { scoring?: { complete?: boolean; revision?: string } } | undefined)?.scoring;
+    if (scoring?.complete === true && scoring.revision) uniqueCommits.add(`${scan.repoOwner}/${scan.repoName}`.toLowerCase() + ":" + scoring.revision);
+  }
   const viewerScans = viewerScansDocs.slice(0, 5).map((doc) => serializeScanSummary(doc));
-  const effectivePoints = Math.max(computedPoints, viewerDoc?.points ?? 0);
+  const effectivePoints = uniqueCommits.size * ACTIVITY_POINTS;
 
   const userMap = new Map(
     allUsers.map((u) => [
@@ -318,35 +340,8 @@ export async function getDashboardData(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
 
-  const weekAgo = new Date(Date.now() - 7 * 86_400_000);
-  const leaderboardAgg = await Scan.aggregate<{
-    _id: Types.ObjectId;
-    totalScore: number;
-    scanCount: number;
-  }>([
-    { $match: { createdAt: { $gte: weekAgo } } },
-    {
-      $group: {
-        _id: "$userId",
-        totalScore: { $sum: { $add: [25, "$score"] } },
-        scanCount: { $sum: 1 },
-      },
-    },
-    { $sort: { totalScore: -1 } },
-    { $limit: 10 },
-  ]);
-
-  const leaderboard: LeaderboardEntry[] = leaderboardAgg.map((entry) => {
-    const uid = entry._id.toString();
-    const author = userMap.get(uid);
-    return {
-      userId: uid,
-      username: author?.username ?? "developer",
-      avatarUrl: author?.avatarUrl,
-      score: Math.round(entry.totalScore),
-      scanCount: entry.scanCount,
-    };
-  });
+  const weeklyResetIso = nextMondayUtcIso();
+  const { leaderboard, repositories } = await getLeaderboards(weeklyResetIso);
 
   const activeUsers = allUsers.slice(0, 8).map((u) => ({
     id: u._id.toString(),
@@ -368,7 +363,8 @@ export async function getDashboardData(
     feed: feed.slice(0, 20),
     viewerScans,
     leaderboard,
+    repositories,
     activeUsers,
-    weeklyResetIso: nextMondayUtcIso(),
+    weeklyResetIso,
   };
 }

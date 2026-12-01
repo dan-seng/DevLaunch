@@ -54,6 +54,18 @@ export async function POST() {
     if (typeof fetchedProfile.totalDeployments === "number") {
       updateFields.totalDeployments = fetchedProfile.totalDeployments;
     }
+    if (typeof fetchedProfile.totalStars === "number") {
+      updateFields.totalStars = fetchedProfile.totalStars;
+    }
+    if (typeof fetchedProfile.totalForks === "number") {
+      updateFields.totalForks = fetchedProfile.totalForks;
+    }
+    if (typeof fetchedProfile.languageCount === "number") {
+      updateFields.languageCount = fetchedProfile.languageCount;
+    }
+    if (Array.isArray(fetchedProfile.topLanguages)) {
+      updateFields.topLanguages = fetchedProfile.topLanguages;
+    }
     if (fetchedProfile.githubJoinedAt) {
       updateFields.githubJoinedAt = fetchedProfile.githubJoinedAt;
     }
@@ -62,7 +74,7 @@ export async function POST() {
   const updated = await User.findByIdAndUpdate(
     userId,
     { $set: updateFields },
-    { returnDocument: "after" }
+    { returnDocument: "after", strict: false }
   ).lean();
 
   return NextResponse.json({

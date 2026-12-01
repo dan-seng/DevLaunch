@@ -15,6 +15,10 @@ export interface UserAttrs {
   totalPRs?: number;
   totalDeployments?: number;
   totalRepos?: number;
+  totalStars?: number;
+  totalForks?: number;
+  languageCount?: number;
+  topLanguages?: string[];
   githubJoinedAt?: Date;
   lastActiveDate?: Date;
   githubStreakSyncedAt?: Date;
@@ -44,6 +48,10 @@ const UserSchema = new Schema<UserAttrs>(
     totalPRs: { type: Number, default: 0 },
     totalDeployments: { type: Number, default: 0 },
     totalRepos: { type: Number, default: 0 },
+    totalStars: { type: Number, default: 0 },
+    totalForks: { type: Number, default: 0 },
+    languageCount: { type: Number, default: 0 },
+    topLanguages: { type: [String], default: undefined },
     githubJoinedAt: { type: Date },
     lastActiveDate: { type: Date },
     githubStreakSyncedAt: { type: Date },
@@ -55,7 +63,7 @@ const UserSchema = new Schema<UserAttrs>(
 
 if (
   models.User &&
-  (models.User.collection.name !== "neptune_users" || !models.User.schema.path("totalPRs"))
+  (models.User.collection.name !== "neptune_users" || !models.User.schema.path("topLanguages"))
 ) {
   deleteModel("User");
 }
