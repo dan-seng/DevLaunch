@@ -20,6 +20,13 @@ test('test filenames provide presence points, not execution or coverage guarante
   assert.match(check.impact, /does not execute tests/);
 });
 
+test('an unrelated file does not change test points at the old size cutoff', () => {
+  const files = [file('package.json'), ...Array.from({length: 23}, (_, i) => file(i + '.txt'))];
+  for (const tree of [files, [...files, file('another.txt')]]) {
+    assert.equal(computeRepositoryHealth(tree, '', []).healthChecks.find(c => c.id === 'tests').points, 0);
+  }
+});
+
 test('multi-language test conventions and tests directory are recognized', () => {
   const pythonResult = computeRepositoryHealth([file('tests/test_calculator.py')], '', []);
   assert.equal(pythonResult.healthChecks.find((c) => c.id === 'tests').points, 25);
@@ -53,9 +60,20 @@ test('development tooling and organized structure receive fair baseline credit',
 
   assert.equal(result.healthChecks.find((c) => c.id === 'documentation').points, 25);
   assert.equal(result.healthChecks.find((c) => c.id === 'lockfile').points, 10);
-  assert.equal(result.healthChecks.find((c) => c.id === 'ci').points, 10); // tooling credit for eslint
+  assert.equal(result.healthChecks.find((c) => c.id === 'ci').points, 5);
   assert.equal(result.healthChecks.find((c) => c.id === 'structure').points, 5); // organized src structure
   assert.equal(result.healthChecks.find((c) => c.id === 'entry-points').points, 10);
-  // Total score should reflect good health (> 70) rather than punishing early projects harshly
-  assert.ok(result.insights.health >= 70, `Expected health >= 70, got ${result.insights.health}`);
+  assert.equal(result.insights.health, 55);
+});
+
+test('workflow evidence distinguishes configuration, test command and outcome', () => {
+  const { testWorkflowPaths } = require(join(process.env.TEST_OUTPUT, 'services/workflow-tests.js'));
+  const path = '.github/workflows/check.yml';
+  const tree = [file(path), file('tests/README.md')];
+  for (const [step, points] of [['run: npm test', 15], ['run: echo npm test', 10], ['name: npm test', 10]]) {
+    const workflows = testWorkflowPaths([{path, content: 'jobs:\n  ci:\n    steps:\n      - ' + step}]);
+    const {healthChecks} = computeRepositoryHealth(tree, '', [], workflows);
+    assert.equal(healthChecks.find(c => c.id === 'ci').points, points);
+    assert.equal(healthChecks.find(c => c.id === 'tests').points, 0);
+  }
 });
