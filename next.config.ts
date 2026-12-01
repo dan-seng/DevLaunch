@@ -11,6 +11,9 @@ const architectureWorkerFiles = [
 
 const nextConfig: NextConfig = {
   distDir: process.env.DEVLAUNCH_DIST_DIR || ".next",
+  experimental: {
+    agentUpgrade: "security",
+  },
   images: {
     remotePatterns: [{ protocol: "https", hostname: "cdn.simpleicons.org", pathname: "/**" }],
   },
