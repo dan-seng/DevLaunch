@@ -21,6 +21,7 @@ export interface SavedScanSummary {
 }
 
 interface StoredScanMetrics {
+  scoring?: AnalysisResult["scoring"];
   analysisId?: string;
   projectName?: string;
   repository?: RepoMetadata;
@@ -93,6 +94,7 @@ export async function saveUserScan(
 
   const { repoOwner, repoName } = parseRepoOwnerAndName(result, fallbackUrl);
   const metricsPayload: StoredScanMetrics = {
+    scoring: result.scoring,
     analysisId: result.analysisId,
     projectName: result.projectName,
     repository: result.repository,
@@ -120,12 +122,9 @@ export async function saveUserScan(
     metrics: metricsPayload,
   });
 
-  // Award Neptune points on scan save; streakCount/bestStreak track GitHub commits.
-  const earnedPoints = 25 + Math.max(0, Math.round(result.insights.health));
   await User.findByIdAndUpdate(ownerObjectId, {
-    $inc: { points: earnedPoints },
     $set: { lastActiveDate: new Date() },
-  }).catch(() => console.error("Scan saved, but awarding scan points failed."));
+  }).catch(() => console.error("Scan saved, but updating last activity failed."));
 
   return doc._id.toString();
 }
@@ -151,6 +150,7 @@ export function scanToAnalysisResult(
 
   return {
     analysisId: m.analysisId ?? doc._id.toString(),
+    scoring: m.scoring,
     projectName: m.projectName ?? doc.repoName,
     repository: m.repository ?? {
       name: doc.repoName,

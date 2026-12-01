@@ -32,6 +32,7 @@ import {
 import type { DashboardData, DashboardFeedItem } from "@/lib/dashboard-data";
 import { LogoMark } from "@/components/logo-mark";
 import { DashboardScanner } from "@/components/dashboard-scanner";
+import { ComparisonView } from "@/components/comparison-view";
 
 type SidebarSection = "home" | "scan" | "compare" | "leaderboard" | "notifications";
 type FeedTab = "global" | "following" | "showcases";
@@ -99,11 +100,13 @@ export function DashboardShell({
   data,
   initialSection = "home",
   initialAttachId,
+  initialCompareRepo,
   children,
 }: {
   data: DashboardData;
   initialSection?: SidebarSection;
   initialAttachId?: string;
+  initialCompareRepo?: string;
   children?: React.ReactNode;
 }) {
   const router = useRouter();
@@ -401,7 +404,7 @@ export function DashboardShell({
         {/* Center Column */}
         <main className="min-w-0 flex-1 space-y-5">
           {/* Mobile horizontally scrolling widget strip */}
-          {section !== "scan" && <div className="flex gap-3 overflow-x-auto pb-1 xl:hidden">
+          {section !== "scan" && section !== "compare" && <div className="flex gap-3 overflow-x-auto pb-1 xl:hidden">
             <div className="min-w-[230px] shrink-0 rounded-2xl border border-[#1E2936] bg-[#121820] p-4">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wider text-[#9CB0C4]">
@@ -439,35 +442,7 @@ export function DashboardShell({
           {section === "scan" ? (
             children ?? <DashboardScanner onScanComplete={(id) => id ? router.push(`/workspace/${id}`) : router.refresh()} />
           ) : section === "compare" ? (
-            <section className="rounded-2xl border border-[#1E2936] bg-[#121820] p-8 text-center">
-              <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-[#FFB020]/15 text-[#FFB020]">
-                <GitCompareArrows size={24} />
-              </div>
-              <h1
-                className="text-2xl font-bold"
-                style={{ fontFamily: "var(--font-display), sans-serif" }}
-              >
-                Repo &amp; Project Comparison
-              </h1>
-              <p className="mx-auto mt-2 max-w-md text-sm text-[#9CB0C4]">
-                Side-by-side repository comparison cards are coming in Phase 2. Scan two repos first so their saved scores are ready to compare.
-              </p>
-              <div className="mt-6 flex justify-center gap-3">
-                <Link
-                  href="/scan"
-                  className="rounded-xl bg-[#1FD073] px-4 py-2.5 text-sm font-bold text-[#052E16]"
-                >
-                  Scan a repo
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => setSection("home")}
-                  className="rounded-xl border border-[#243242] px-4 py-2.5 text-sm font-semibold text-[#F4F7F5]"
-                >
-                  Back to feed
-                </button>
-              </div>
-            </section>
+            <ComparisonView savedScans={data.viewerScans} initialRepo={initialCompareRepo} />
           ) : section === "notifications" ? (
             <section className="rounded-2xl border border-[#1E2936] bg-[#121820] p-8 text-center">
               <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-[#8FDCFF]/15 text-[#8FDCFF]">
@@ -499,10 +474,10 @@ export function DashboardShell({
                     style={{ fontFamily: "var(--font-display), sans-serif" }}
                   >
                     <Trophy size={22} className="text-[#FFB020]" />
-                    Weekly Developer Leaderboard
+                    Leaderboards
                   </h1>
                   <p className="mt-1 text-xs text-[#9CB0C4]">
-                    Resets in <span className="font-bold text-[#1FD073]">{countdown}</span>
+                    Repository health and developer activity
                   </p>
                 </div>
                 <button
@@ -514,6 +489,16 @@ export function DashboardShell({
                 </button>
               </div>
 
+              <h2 className="font-bold">Repository health</h2>
+              <p className="text-xs text-[#9CB0C4]">Latest complete scan per repository under the current scoring rules.</p>
+              {data.repositories.length ? <ol className="divide-y divide-[#243242]">{data.repositories.map(repo =>
+                <li key={repo.name} className="flex items-center gap-3 py-3 text-sm">
+                  <span className="text-[#FFB020]">#{repo.rank}</span>
+                  <a className="min-w-0 flex-1 break-all hover:underline" href={`https://github.com/${repo.name}/tree/${repo.revision}`}>{repo.name} <span className="font-mono text-xs text-[#9CB0C4]">{repo.revision.slice(0,8)}</span></a>
+                  <strong>{repo.score}/100</strong>
+                </li>)}</ol> : <p className="text-sm text-[#9CB0C4]">No eligible repository scans yet.</p>}
+              <h2 className="font-bold">Weekly developer activity</h2>
+              <p className="text-xs text-[#9CB0C4]">25 points for your first complete scan of each repository commit. Resets in {countdown}.</p>
               {data.leaderboard.length === 0 ? (
                 <div className="rounded-xl border border-[#1E2936] bg-[#0A0E12] p-8 text-center">
                   <p className="text-sm font-semibold">No scans recorded this week yet</p>
@@ -529,7 +514,7 @@ export function DashboardShell({
                 </div>
               ) : (
                 <div className="space-y-2.5">
-                  {data.leaderboard.map((entry, idx) => (
+                  {data.leaderboard.map((entry) => (
                     <div
                       key={entry.userId}
                       className="flex items-center justify-between gap-3 rounded-xl border border-[#1E2936] bg-[#0A0E12] px-4 py-3"
@@ -537,16 +522,16 @@ export function DashboardShell({
                       <div className="flex items-center gap-3">
                         <span
                           className={`flex size-7 items-center justify-center rounded-lg text-xs font-extrabold ${
-                            idx === 0
+                            entry.rank === 1
                               ? "bg-[#FFB020] text-[#2B1900]"
-                              : idx === 1
+                              : entry.rank === 2
                                 ? "bg-[#E2E8F0] text-[#0F172A]"
-                                : idx === 2
+                                : entry.rank === 3
                                   ? "bg-[#CD7F32] text-white"
                                   : "bg-[#1B2430] text-[#9CB0C4]"
                           }`}
                         >
-                          #{idx + 1}
+                          #{entry.rank}
                         </span>
                         <Avatar username={entry.username} avatarUrl={entry.avatarUrl} size={32} />
                         <div>
@@ -932,7 +917,7 @@ export function DashboardShell({
         </main>
 
         {/* Right Rail (Desktop) */}
-        {section !== "scan" && <aside className="hidden w-[310px] shrink-0 space-y-4 self-start xl:sticky xl:top-6 xl:block">
+        {section !== "scan" && section !== "compare" && <aside className="hidden w-[310px] shrink-0 space-y-4 self-start xl:sticky xl:top-6 xl:block">
           {/* Streak Card */}
           <div className="rounded-2xl border border-[#1E2936] bg-[#121820] p-5">
             <div className="flex items-center justify-between">
@@ -1018,11 +1003,11 @@ export function DashboardShell({
                   No scores this week yet. Scan a repo to take #1.
                 </p>
               ) : (
-                data.leaderboard.slice(0, 3).map((entry, idx) => (
+                data.leaderboard.slice(0, 3).map((entry) => (
                   <div key={entry.userId} className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2.5">
                       <span className="w-4 text-xs font-extrabold text-[#FFB020]">
-                        {idx + 1}.
+                        {entry.rank}.
                       </span>
                       <Avatar username={entry.username} avatarUrl={entry.avatarUrl} size={26} />
                       <span className="truncate text-xs font-bold text-[#F4F7F5]">

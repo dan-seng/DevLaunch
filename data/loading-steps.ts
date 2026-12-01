@@ -3,6 +3,6 @@ export const loadingSteps = [
   "Fetching Repository Snapshot",
   "Reading Project Structure",
   "Detecting Technologies",
-  "Building Search Index",
+  "Checking Workflows",
   "Computing Metrics & Insights",
 ];

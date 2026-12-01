@@ -3,6 +3,7 @@ import type { RepositorySnapshot } from "./repository-snapshot";
 export const REPOSITORY_SUMMARY_VERSION = 3;
 
 export interface AnalysisResult {
+  scoring?: { version: number; revision: string; complete: boolean };
   analysisId: string;
   projectName: string;
   repository?: RepoMetadata;

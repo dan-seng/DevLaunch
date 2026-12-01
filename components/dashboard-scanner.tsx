@@ -1,11 +1,11 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { Compass, Loader2, Sparkles } from "lucide-react";
+import { Compass, Sparkles } from "lucide-react";
 import type { AnalysisResult } from "@/lib/analysis-types";
 import ScanWorkspace from "./scan-workspace";
-import { loadingSteps } from "@/data/loading-steps";
 import { requestErrorMessage } from "@/lib/request-error";
+import { NeptuneLoading } from "@/components/neptune-loading";
 
 
 function normalizeGitHubInput(input: string): string {
@@ -115,43 +115,15 @@ export function DashboardScanner({
   }
 
   if (scanning) {
-    const currentStepLabel =
-      loadingSteps[Math.min(step, loadingSteps.length - 1)] ?? "Analyzing repository…";
-    const pct = Math.min(95, Math.max(12, Math.round(((step + 1) / loadingSteps.length) * 100)));
-
     return (
-      <section className="rounded-2xl border border-[#1E2936] bg-[#121820] p-8">
-        <div className="mx-auto max-w-lg text-center">
-          <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-[#1FD073]/15 text-[#1FD073]">
-            <Loader2 size={24} className="animate-spin" />
-          </div>
-          <h2
-            className="text-xl font-bold text-[#F4F7F5]"
-            style={{ fontFamily: "var(--font-display), sans-serif" }}
-          >
-            Scanning repository…
-          </h2>
-          <p className="mt-2 text-sm text-[#9CB0C4]">{currentStepLabel}</p>
-
-          <div className="mt-6 h-2.5 w-full overflow-hidden rounded-full bg-[#0A0E12]">
-            <div
-              className="h-full rounded-full bg-[#1FD073] transition-all duration-300"
-              style={{ width: `${pct}%` }}
-            />
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              abortRef.current?.abort();
-              setScanning(false);
-            }}
-            className="mt-6 rounded-xl border border-[#243242] px-4 py-2 text-xs font-semibold text-[#9CB0C4] hover:text-[#F4F7F5]"
-          >
-            Cancel scan
-          </button>
-        </div>
-      </section>
+      <NeptuneLoading
+        step={step}
+        repoName={repoInput.trim() || undefined}
+        onCancel={() => {
+          abortRef.current?.abort();
+          setScanning(false);
+        }}
+      />
     );
   }
 

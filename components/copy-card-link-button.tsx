@@ -3,11 +3,20 @@
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 
-export function CopyCardLinkButton({ cardId }: { cardId: string }) {
+export function CopyCardLinkButton({
+  cardId,
+  path,
+}: {
+  cardId?: string;
+  path?: string;
+}) {
   const [copied, setCopied] = useState(false);
 
   function handleCopy() {
-    const url = `${window.location.origin}/card/${cardId}`;
+    const targetPath = path ?? (cardId ? `/card/${cardId}` : "");
+    const url = targetPath
+      ? `${window.location.origin}${targetPath}`
+      : window.location.href;
     void navigator.clipboard?.writeText(url);
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);

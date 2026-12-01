@@ -27,13 +27,16 @@ export function InsightsView({ analysisResult, openSource, setActiveView }: {
   const health = possiblePoints ? Math.round(earnedPoints / possiblePoints * 100) : healthResult.insights.health;
   const circumference = 2 * Math.PI * 58;
   const offset = circumference - (Math.max(0, Math.min(100, health)) / 100) * circumference;
-  const statusText = (check: RepositoryHealthCheck) => check.status === "pass" ? "Found" : check.status === "partial" ? "Partial" : check.status === "not-applicable" ? "Not applicable" : "Missing";
+  const statusText = (check: RepositoryHealthCheck) => analysisResult.scoring?.complete === false && check.status !== "pass" ? "Unknown" : check.status === "pass" ? "Found" : check.status === "partial" ? "Partial" : check.status === "not-applicable" ? "Not applicable" : "Missing";
   const statusTone = (check: RepositoryHealthCheck) => check.status === "pass" ? "text-overview-source bg-overview-source/10" : check.status === "partial" ? "text-overview-attention bg-overview-attention/10" : check.status === "not-applicable" ? "text-on-surface-variant bg-surface-container-high" : "text-overview-attention bg-overview-attention/10";
 
   return <div className="space-y-6">
     <header className="border-b border-outline-variant pb-5">
       <p className="text-xs font-medium uppercase tracking-[0.14em] text-overview-ai">Repository health checks</p>
       <h1 className="mt-2 text-3xl font-semibold tracking-tight text-on-surface sm:text-4xl">Overall health</h1>
+      <p className="mt-2 text-sm text-on-surface-variant">{analysisResult.scoring
+        ? `Rules v${analysisResult.scoring.version} · Commit ${analysisResult.scoring.revision.slice(0, 8)} · ${analysisResult.scoring.complete ? "Complete snapshot" : "Incomplete snapshot: provisional score, excluded from ranking"}`
+        : "Legacy scan: commit and scoring rules unverified. Rescan to qualify for ranking."}</p>
       <p className="mt-2 max-w-3xl text-sm leading-relaxed text-on-surface-variant">Evidence-based checks for {analysisResult.repository?.fullName || analysisResult.projectName}. The score reflects repository signals found in this snapshot; it does not run tests, measure coverage, inspect runtime behavior, or scan for vulnerabilities.</p>
     </header>
 

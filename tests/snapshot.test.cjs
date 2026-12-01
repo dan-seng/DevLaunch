@@ -111,8 +111,15 @@ test('analysis integration preserves source, stores artifacts separately, suppor
   t.after(() => deleteAnalysis(result.analysisId));
   assert.deepEqual(progress, [0, 1, 2, 3, 4, 5]);
   assert.equal(result.projectName, 'repo');
+  const { repositoryIndexService } = require(join(process.env.TEST_OUTPUT, 'services/repositoryIndex.service.js'));
+  assert.equal(repositoryIndexService.hasIndex(result.analysisId), false, 'ordinary scans do not build the AI index');
   assert.equal(result.snapshot.revision, revision);
   assert.ok(result.insights.health);
+  assert.deepEqual(result.scoring, { version: 2, revision, complete: true });
+  const repeat = await analyzeRepository('https://github.com/owner/repo');
+  t.after(() => deleteAnalysis(repeat.analysisId));
+  assert.deepEqual(repeat.insights, result.insights);
+  assert.deepEqual(repeat.healthChecks, result.healthChecks);
   assert.equal(readAnalysisFile(result, 'context.json'), '{"original":true}');
   assert.equal(readAnalysisFile(result, '.analysis.json'), 'original');
   assert.equal(readAnalysisFile(result, '../context.json'), null);
@@ -127,6 +134,13 @@ test('analysis integration preserves source, stores artifacts separately, suppor
   deleteAnalysis(result.analysisId);
   assert.equal(existsSync(session), false);
   assert.equal(getAnalysis(result.analysisId), undefined);
+});
+test('incomplete evidence is not marked complete for ranking', async (t) => {
+  const { analyzeRepository, deleteAnalysis } = require(join(process.env.TEST_OUTPUT, 'services/analysis.service.js'));
+  mockGithub(t, [blob('index.ts')], {}, true);
+  const result = await analyzeRepository('https://github.com/owner/repo');
+  t.after(() => deleteAnalysis(result.analysisId));
+  assert.deepEqual(result.scoring, { version: 2, revision, complete: false });
 });
 test('rejects private repositories before downloading source', async (t) => {
   let calls = 0;

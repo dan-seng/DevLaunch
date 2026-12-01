@@ -1,6 +1,9 @@
 import type { FileNode, Insights, RepositoryHealthCheck } from "./analysis-types";
 
-export function computeRepositoryHealth(structure: FileNode[], readmeContent: string, entryPoints: string[]) {
+// Bump when evidence detection, weights, or normalization change.
+export const HEALTH_RULE_VERSION = 2;
+
+export function computeRepositoryHealth(structure: FileNode[], readmeContent: string, entryPoints: string[], testWorkflows: string[] = []) {
   const fileNodes: FileNode[] = [];
   const collect = (nodes: FileNode[]) => nodes.forEach((node) => { if (node.type === "file") fileNodes.push(node); if (node.children) collect(node.children); });
   collect(structure);
@@ -26,7 +29,7 @@ export function computeRepositoryHealth(structure: FileNode[], readmeContent: st
     const lowerPath = node.path.replaceAll("\\", "/").toLowerCase();
     const lowerName = node.name.toLowerCase();
     if (/(?:^|\/)(?:__tests__|tests?|specs?|e2e|cypress)(\/|$)/.test(lowerPath)) {
-      return !lowerPath.includes("node_modules") && !lowerPath.includes("fixture");
+      return /\.(?:[cm]?[jt]sx?|py|go|rs|java|kt|cs|php|rb|swift|dart|scala|sh)$/.test(lowerName) && !lowerPath.includes("fixture");
     }
     if (/\.(test|spec|e2e)\./.test(lowerName)) return true;
     if (/(?:^test_|_test\.)/.test(lowerName)) return true; // Python test_*.py, Go *_test.go
@@ -65,7 +68,6 @@ export function computeRepositoryHealth(structure: FileNode[], readmeContent: st
   const lockFiles = fileNodes.filter((node) => lockNames.has(node.name.toLowerCase())).map((node) => node.path);
 
   // 6. Architecture & Organization
-  const fileCount = fileNodes.length;
   const topLevelFolders = structure.filter((node) => node.type === "folder");
   const hasStandardSourceDir = topLevelFolders.some((f) => /^(src|app|lib|packages|pkg|internal|components|pages)$/i.test(f.name));
 
@@ -75,11 +77,11 @@ export function computeRepositoryHealth(structure: FileNode[], readmeContent: st
   });
 
   const docPoints = (readmePath ? 9 : 0) + (hasInstallGuidance ? 8 : 0) + (hasUsageGuidance ? 8 : 0);
-  const testPoints = testFiles.length ? 25 : testConfigs.length ? 15 : (hasManifest && fileCount < 25) ? 10 : 0;
-  const ciPoints = ciFiles.length ? 15 : toolingFiles.length ? 10 : 0;
+  const testPoints = testFiles.length ? 25 : testConfigs.length ? 15 : 0;
+  const ciPoints = testWorkflows.length ? 15 : ciFiles.length ? 10 : toolingFiles.length ? 5 : 0;
   const licensePoints = licenseFiles.length ? 10 : readmeHasLicense ? 7 : 0;
   const entryPointsScore = entryPoints.length ? 10 : (hasManifest || hasStandardSourceDir) ? 7 : 0;
-  const structurePoints = fileCount < 10 ? 0 : (topLevelFolders.length >= 2 || hasStandardSourceDir) ? 5 : 2;
+  const structurePoints = topLevelFolders.length >= 2 || hasStandardSourceDir ? 5 : topLevelFolders.length ? 2 : 0;
 
   const healthChecks: RepositoryHealthCheck[] = [
     check({
@@ -107,9 +109,7 @@ export function computeRepositoryHealth(structure: FileNode[], readmeContent: st
         ? `${testFiles.length} test file${testFiles.length === 1 ? "" : "s"} detected by path and naming conventions.`
         : testConfigs.length
           ? "Test configuration exists, but no matching test files were detected."
-          : testPoints > 0
-            ? "Early-stage repository with dependency manifest; automated test files not yet added."
-            : "No matching test files or test configuration were detected.",
+          : "No matching test files or test configuration were detected.",
       impact: "The scan detects test presence only; it does not execute tests or measure coverage.",
       recommendation: testFiles.length
         ? "Run the test suite in CI and add coverage around important behavior."
@@ -123,8 +123,10 @@ export function computeRepositoryHealth(structure: FileNode[], readmeContent: st
       title: "Continuous integration",
       points: ciPoints,
       possiblePoints: 15,
-      detail: ciFiles.length
-        ? `${ciFiles.length} CI workflow file${ciFiles.length === 1 ? "" : "s"} detected.`
+      detail: testWorkflows.length
+        ? "GitHub Actions contains a recognized test command. Test results were not verified."
+        : ciFiles.length
+        ? "CI configuration detected; no direct test command was identified in supported GitHub Actions steps."
         : toolingFiles.length
           ? `${toolingFiles.length} code quality, linting, or container automation config${toolingFiles.length === 1 ? "" : "s"} detected.`
           : "No recognized CI workflow file or quality automation config was detected.",
@@ -134,7 +136,7 @@ export function computeRepositoryHealth(structure: FileNode[], readmeContent: st
         : toolingFiles.length
           ? "Wire existing linting and container tooling into a GitHub Actions or CI workflow."
           : "Add a CI workflow to run checks automatically on changes.",
-      evidence: [...ciFiles, ...toolingFiles].slice(0, 8),
+      evidence: [...new Set([...testWorkflows, ...ciFiles, ...toolingFiles])].slice(0, 8),
     }),
     check({
       id: "license",
@@ -192,14 +194,14 @@ export function computeRepositoryHealth(structure: FileNode[], readmeContent: st
       id: "structure",
       title: "Top-level module layout",
       points: structurePoints,
-      possiblePoints: fileCount < 10 ? 0 : 5,
-      detail: fileCount < 10
-        ? "Small repositories are excluded from this layout check."
+      possiblePoints: topLevelFolders.length ? 5 : 0,
+      detail: !topLevelFolders.length
+        ? "No folders to assess; this layout check does not apply."
         : hasStandardSourceDir
           ? `Organized source structure detected with ${topLevelFolders.length} top-level director${topLevelFolders.length === 1 ? "y" : "ies"}.`
           : `${topLevelFolders.length} top-level directories detected.`,
       impact: "Separating code into a few clear areas can make larger repositories easier to navigate.",
-      recommendation: fileCount < 10 || topLevelFolders.length >= 2 || hasStandardSourceDir
+      recommendation: !topLevelFolders.length || topLevelFolders.length >= 2 || hasStandardSourceDir
         ? "No restructuring is suggested by this basic directory check."
         : "For a larger flat repository, consider grouping files by feature or responsibility.",
       evidence: topLevelFolders.slice(0, 8).map((node) => node.path),
