@@ -11,7 +11,8 @@ import { generateSummary, chatWithRepo, generateReadme, explainArchitectureNode 
 import { analyzePullRequestImpact, findPotentialImpact, type SourceLocation } from "@devlaunch/architecture-core";
 import { fetchPublicPullRequestDiff } from "./github.service";
 import { REPOSITORY_SUMMARY_VERSION, type AnalysisResult, type FileNode } from "../lib/analysis-types";
-import { computeRepositoryHealth } from "../lib/repository-health";
+import { computeRepositoryHealth, HEALTH_RULE_VERSION } from "../lib/repository-health";
+import { isWorkflowPath, testWorkflowPaths } from "./workflow-tests";
 import { isRepositoryEvidencePath } from "../lib/repository-evidence";
 
 const ANALYSIS_STORE = new Map<string, AnalysisResult>();
@@ -150,7 +151,11 @@ function ensureRepositoryIndex(analysisId: string, analysis: AnalysisResult) {
   if (repositoryIndexService.hasIndex(analysisId)) return;
   const paths: string[] = [];
   collectFilePaths(analysis.structure, paths);
-  repositoryIndexService.buildIndex(analysisId, paths.map((path) => ({ path, content: readAnalysisFile(analysis, path) })));
+  const allowed = analysis.snapshot && new Set(analysis.snapshot.files.map(file => file.path));
+  repositoryIndexService.buildIndex(analysisId, paths.filter(path => isRepositoryEvidencePath(path) && (!allowed || allowed.has(path))).map(path => {
+    const resolved = resolveRepositoryFile(analysis.repoPath, path);
+    return { path, content: resolved ? readFile(resolved) : null };
+  }));
 }
 
 function getRepresentativePaths(analysis: AnalysisResult): string[] {
@@ -221,21 +226,6 @@ function readRepositoryEvidence(
   return evidence;
 }
 
-function collectFileContents(rootPath: string, nodes: FileNode[]): { path: string; content: string | null }[] {
-  const files: { path: string; content: string | null }[] = [];
-  for (const node of nodes) {
-    if (node.type === "file") {
-      const fullPath = join(rootPath, node.path);
-      const content = readFile(fullPath);
-      files.push({ path: node.path, content });
-    }
-    if (node.children) {
-      files.push(...collectFileContents(rootPath, node.children));
-    }
-  }
-  return files;
-}
-
 function getTopFolders(structure: FileNode[]): string[] {
   return structure
     .filter((n) => n.type === "folder")
@@ -274,13 +264,13 @@ export async function analyzeRepository(
   const dependencies = findDependencies(repoPath);
 
   onProgress?.(4);
-  const allFiles = collectFileContents(repoPath, structure);
-  repositoryIndexService.buildIndex(analysisId, allFiles);
+  const workflowFiles = filePaths.filter(isWorkflowPath).map(path => ({ path, content: readFile(join(repoPath, path)) }));
 
   onProgress?.(5);
-  const readmeContent = allFiles.find(({ path }) => /(^|\/)readme(?:\.[^/]*)?$/i.test(path))?.content ?? "";
+  const readmePath = filePaths.find(path => /(^|\/)readme(?:\.[^/]*)?$/i.test(path));
+  const readmeContent = readmePath ? readFile(join(repoPath, readmePath)) ?? "" : "";
   const readmeExcerpt = readmeContent.slice(0, 6000);
-  const { insights, healthChecks } = computeRepositoryHealth(structure, readmeContent, entryPoints);
+  const { insights, healthChecks } = computeRepositoryHealth(structure, readmeContent, entryPoints, testWorkflowPaths(workflowFiles));
   const topFolders = getTopFolders(structure);
 
   // save context file for on-demand AI report generation
@@ -301,6 +291,7 @@ export async function analyzeRepository(
   writeFileSync(join(TEMP_BASE, analysisId, "context.json"), JSON.stringify(context, null, 2));
 
   const result: AnalysisResult = {
+    scoring: { version: HEALTH_RULE_VERSION, revision: snapshot.revision, complete: !snapshot.partial },
     analysisId,
     projectName: repoMeta.name,
     repository: repoMeta,
