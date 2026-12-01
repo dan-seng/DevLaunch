@@ -10,12 +10,14 @@ import {
   Bell,
   Calendar,
   Check,
+  Code2,
   Compass,
   ExternalLink,
   Flame,
   FolderGit2,
   GitCommitHorizontal,
   GitCompareArrows,
+  GitFork,
   GitPullRequest,
   History,
   Home,
@@ -26,12 +28,17 @@ import {
   Plus,
   RefreshCw,
   Rocket,
+  Sparkles,
+  Star,
   Trophy,
   User as UserIcon,
   X,
 } from "lucide-react";
 import type { SavedScanSummary } from "@/lib/scan-persistence";
 import { LogoMark } from "@/components/logo-mark";
+// import { FifaProfileCard } from "@/components/fifa-profile-card";
+import { SkillRadar } from "@/components/skill-radar";
+import type { SkillRadarAxis } from "@/lib/skill-radar";
 
 export interface ProfileShellData {
   name: string;
@@ -45,6 +52,10 @@ export interface ProfileShellData {
   totalPRs: number;
   totalDeployments: number;
   totalRepos: number;
+  totalStars: number;
+  totalForks: number;
+  languageCount: number;
+  ovr: number;
   scanCount: number;
   averageScore: number;
   topLanguages: string[];
@@ -54,7 +65,37 @@ export interface ProfileShellData {
   committedToday: boolean;
   weekActivity: boolean[];
   recentScans: SavedScanSummary[];
+  skillRadar: SkillRadarAxis[];
   loadError: boolean;
+}
+
+function ovrTier(ovr: number): { label: string; badgeClass: string; textClass: string } {
+  if (ovr >= 85) {
+    return {
+      label: "Elite",
+      badgeClass: "border-[#1FD073]/40 bg-[#1FD073]/15 text-[#1FD073]",
+      textClass: "text-[#1FD073]",
+    };
+  }
+  if (ovr >= 70) {
+    return {
+      label: "Pro",
+      badgeClass: "border-[#2DD4BF]/40 bg-[#2DD4BF]/15 text-[#2DD4BF]",
+      textClass: "text-[#2DD4BF]",
+    };
+  }
+  if (ovr >= 50) {
+    return {
+      label: "Rising",
+      badgeClass: "border-[#D9E021]/40 bg-[#D9E021]/15 text-[#D9E021]",
+      textClass: "text-[#D9E021]",
+    };
+  }
+  return {
+    label: "Builder",
+    badgeClass: "border-[#9CB0C4]/30 bg-[#1B2430] text-[#9CB0C4]",
+    textClass: "text-[#F4F7F5]",
+  };
 }
 
 const WEEK_DAYS = ["M", "T", "W", "T", "F", "S", "S"] as const;
@@ -188,6 +229,8 @@ export function ProfileShell({ data }: { data: ProfileShellData }) {
     return day === 0 ? 6 : day - 1;
   }, []);
 
+  const tier = ovrTier(data.ovr);
+
   return (
     <div
       className="min-h-screen bg-[#0A0E12] text-[#F4F7F5]"
@@ -213,7 +256,7 @@ export function ProfileShell({ data }: { data: ProfileShellData }) {
         </div>
       </header>
 
-      <div className="flex w-full min-w-0 gap-6 pb-24 pt-4 lg:py-6">
+      <div className="mx-auto flex w-full max-w-[1440px] min-w-0 gap-6 px-4 pb-24 pt-4 lg:px-6 lg:py-6">
         {/* Left Sidebar (Desktop) */}
         <aside
           className={`hidden shrink-0 flex-col justify-between self-start lg:sticky lg:top-6 lg:flex ${
@@ -363,10 +406,24 @@ export function ProfileShell({ data }: { data: ProfileShellData }) {
           )}
 
           {/* Profile Header Card */}
-          <section className="rounded-2xl border border-[#1E2936] bg-[#121820] p-6">
-            <div className="flex flex-wrap items-center justify-between gap-5">
-              <div className="flex items-center gap-4">
-                <Avatar username={data.username} avatarUrl={data.avatarUrl} size={68} />
+          <section className="relative rounded-2xl border border-[#1E2936] bg-gradient-to-br from-[#141D28] via-[#121820] to-[#0E141B] p-6">
+            {/* Floating Neptune Shield Card (kept commented for future use)
+            <div className="mb-6 flex justify-center md:pointer-events-auto md:absolute md:-top-6 md:right-5 md:z-20 md:mb-0">
+              <FifaProfileCard
+                name={displayName}
+                username={data.username}
+                avatarUrl={data.avatarUrl}
+                ovr={data.ovr}
+                bestStreak={data.bestStreak}
+                topLanguage={data.topLanguages[0]}
+                axes={data.skillRadar}
+              />
+            </div>
+            */}
+
+            <div className="flex flex-wrap items-start justify-between gap-5">
+              <div className="flex items-start gap-4">
+                <Avatar username={data.username} avatarUrl={data.avatarUrl} size={74} />
                 <div>
                   {editingName ? (
                     <form onSubmit={handleSaveName} className="mb-1 flex flex-wrap items-center gap-2">
@@ -531,14 +588,8 @@ export function ProfileShell({ data }: { data: ProfileShellData }) {
                   {syncing ? "Syncing…" : "Sync GitHub"}
                 </button>
                 <Link
-                  href="/history"
-                  className="rounded-xl border border-[#243242] bg-[#0A0E12] px-4 py-2 text-xs font-bold text-[#F4F7F5] transition-colors hover:border-[#1FD073]"
-                >
-                  All History
-                </Link>
-                <Link
                   href="/scan"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#1FD073] px-4 py-2 text-xs font-bold text-[#052E16] shadow-[0_3px_0_0_#118B4B]"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#1FD073] px-4 py-2 text-xs font-bold text-[#052E16] shadow-[0_3px_0_0_#118B4B] transition-transform hover:-translate-y-0.5 active:translate-y-0"
                 >
                   <Plus size={14} strokeWidth={2.6} />
                   Scan a repo
@@ -547,121 +598,157 @@ export function ProfileShell({ data }: { data: ProfileShellData }) {
             </div>
 
             <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-xl border border-[#1E2936] bg-[#0A0E12] p-3.5">
+              <div className="rounded-xl border border-[#1E2936] bg-[#0A0E12]/90 p-3.5">
                 <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#9CB0C4]">
-                  <Flame size={12} className="text-[#FFB020]" />
-                  GitHub Streak
+                  <Sparkles size={12} className="text-[#2DD4BF]" />
+                  OVR Rating
                 </p>
-                <p className="mt-1 text-xl font-extrabold text-[#FFB020]">
-                  {data.streakCount}d
+                <p className={`mt-1 text-xl font-extrabold tabular-nums ${tier.textClass}`}>
+                  {data.ovr}
+                  <span className="text-xs font-semibold text-[#7B8FA3]">/100</span>
                 </p>
               </div>
-              <div className="rounded-xl border border-[#1E2936] bg-[#0A0E12] p-3.5">
+              <div className="rounded-xl border border-[#1E2936] bg-[#0A0E12]/90 p-3.5">
                 <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#9CB0C4]">
                   <GitCommitHorizontal size={12} className="text-[#1FD073]" />
                   Total Commits
                 </p>
-                <p className="mt-1 text-xl font-extrabold text-[#F4F7F5]">
+                <p className="mt-1 text-xl font-extrabold tabular-nums text-[#F4F7F5]">
                   {data.totalCommits.toLocaleString()}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#1E2936] bg-[#0A0E12] p-3.5">
+              <div className="rounded-xl border border-[#1E2936] bg-[#0A0E12]/90 p-3.5">
                 <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#9CB0C4]">
                   <GitPullRequest size={12} className="text-[#8FDCFF]" />
-                  Total PRs
+                  Pull Requests
                 </p>
-                <p className="mt-1 text-xl font-extrabold text-[#F4F7F5]">
+                <p className="mt-1 text-xl font-extrabold tabular-nums text-[#F4F7F5]">
                   {data.totalPRs.toLocaleString()}
                 </p>
               </div>
-              <div className="rounded-xl border border-[#1E2936] bg-[#0A0E12] p-3.5">
+              <div className="rounded-xl border border-[#1E2936] bg-[#0A0E12]/90 p-3.5">
                 <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#9CB0C4]">
-                  <Rocket size={12} className="text-[#FF5C7A]" />
-                  Deployments
+                  <FolderGit2 size={12} className="text-[#FFB020]" />
+                  Repositories
                 </p>
-                <p className="mt-1 text-xl font-extrabold text-[#F4F7F5]">
-                  {data.totalDeployments.toLocaleString()}
-                </p>
-              </div>
-              <div className="rounded-xl border border-[#1E2936] bg-[#0A0E12] p-3.5">
-                <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#9CB0C4]">
-                  <FolderGit2 size={12} className="text-[#8FDCFF]" />
-                  Total Repos
-                </p>
-                <p className="mt-1 text-xl font-extrabold text-[#F4F7F5]">
+                <p className="mt-1 text-xl font-extrabold tabular-nums text-[#F4F7F5]">
                   {data.totalRepos.toLocaleString()}
                 </p>
-              </div>
-              <div className="rounded-xl border border-[#1E2936] bg-[#0A0E12] p-3.5">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#9CB0C4]">
-                  Total Scans
-                </p>
-                <p className="mt-1 text-xl font-extrabold text-[#F4F7F5]">{data.scanCount}</p>
-              </div>
-              <div className="rounded-xl border border-[#1E2936] bg-[#0A0E12] p-3.5">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#9CB0C4]">
-                  Avg Score
-                </p>
-                <p className="mt-1 text-xl font-extrabold text-[#1FD073]">
-                  {data.scanCount > 0 ? `${data.averageScore}/100` : "—"}
-                </p>
-              </div>
-              <div className="rounded-xl border border-[#1E2936] bg-[#0A0E12] p-3.5">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#9CB0C4]">
-                  Points
-                </p>
-                <p className="mt-1 text-xl font-extrabold text-[#F4F7F5]">{data.points}</p>
               </div>
             </div>
           </section>
 
-          {/* Ranking Card Preview */}
-          <section className="rounded-2xl border border-[#1E2936] bg-[#121820] p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#9CB0C4]">
-                GitHub Profile Ranking Card
-              </span>
-              <span className="rounded-full border border-[#1FD073]/40 bg-[#1FD073]/15 px-2.5 py-0.5 text-[11px] font-bold text-[#1FD073]">
-                Live Preview
-              </span>
-            </div>
-            <div className="rounded-2xl border border-[#243242] bg-[#0A0E12] p-5">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <LogoMark size={28} />
-                  <div>
-                    <p
-                      className="text-base font-bold text-[#F4F7F5]"
-                      style={{ fontFamily: "var(--font-display), sans-serif" }}
-                    >
-                      @{data.username}
+          {/* 2-Column Feature Row: Radar + Developer Snapshot */}
+          <div className="grid gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+            <SkillRadar axes={data.skillRadar} scanCount={data.scanCount} />
+
+            <section className="flex flex-col justify-between rounded-2xl border border-[#1E2936] bg-[#121820] p-5 sm:p-6">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <h2
+                    className="text-lg font-bold text-[#F4F7F5]"
+                    style={{ fontFamily: "var(--font-display), sans-serif" }}
+                  >
+                    Developer Snapshot
+                  </h2>
+                  <span
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${tier.badgeClass}`}
+                  >
+                    {tier.label} Tier
+                  </span>
+                </div>
+
+                <div className="mt-4 grid grid-cols-2 gap-2.5">
+                  <div className="rounded-xl border border-[#1E2936] bg-[#0A0E12] p-3">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#9CB0C4]">
+                      Neptune Points
                     </p>
-                    <p className="text-xs text-[#9CB0C4]">
-                      {data.scanCount} {data.scanCount === 1 ? "repository" : "repositories"} scanned
+                    <p className="mt-1 text-lg font-extrabold tabular-nums text-[#1FD073]">
+                      {data.points} pts
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[#1E2936] bg-[#0A0E12] p-3">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#9CB0C4]">
+                      Avg Scan Score
+                    </p>
+                    <p className="mt-1 text-lg font-extrabold tabular-nums text-[#F4F7F5]">
+                      {data.scanCount > 0 ? `${data.averageScore}/100` : "—"}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[#1E2936] bg-[#0A0E12] p-3">
+                    <p className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#9CB0C4]">
+                      <Rocket size={11} className="text-[#FF5C7A]" />
+                      Deployments
+                    </p>
+                    <p className="mt-1 text-lg font-extrabold tabular-nums text-[#F4F7F5]">
+                      {data.totalDeployments.toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-[#1E2936] bg-[#0A0E12] p-3">
+                    <p className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#9CB0C4]">
+                      <Star size={11} className="text-[#FFB020]" />
+                      Stars &amp; Forks
+                    </p>
+                    <p className="mt-1 flex items-center gap-2 text-lg font-extrabold tabular-nums text-[#F4F7F5]">
+                      <span>{data.totalStars.toLocaleString()}</span>
+                      <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#9CB0C4]">
+                        <GitFork size={11} />
+                        {data.totalForks.toLocaleString()}
+                      </span>
                     </p>
                   </div>
                 </div>
-                <div className="text-right">
-                  <p className="text-xs font-bold uppercase tracking-wider text-[#9CB0C4]">
-                    Neptune Score
-                  </p>
-                  <p className="text-2xl font-extrabold text-[#1FD073]">{data.points} pts</p>
+
+                <div className="mt-4">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#9CB0C4]">
+                      <Code2 size={13} className="text-[#2DD4BF]" />
+                      Top Languages
+                    </span>
+                    <span className="text-[11px] font-semibold text-[#7B8FA3]">
+                      {data.languageCount} total
+                    </span>
+                  </div>
+                  {data.topLanguages.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {data.topLanguages.map((lang) => (
+                        <span
+                          key={lang}
+                          className="rounded-lg border border-[#1E2936] bg-[#0A0E12] px-2.5 py-1 text-xs font-semibold text-[#C7D3DF]"
+                        >
+                          {lang}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-[#7B8FA3]">
+                      Sync GitHub to load your repository languages.
+                    </p>
+                  )}
                 </div>
               </div>
-              {data.topLanguages.length > 0 && (
-                <div className="mt-4 flex flex-wrap gap-1.5">
-                  {data.topLanguages.map((lang) => (
-                    <span
-                      key={lang}
-                      className="rounded-lg border border-[#1E2936] bg-[#121820] px-2.5 py-1 text-[11px] font-semibold text-[#9CB0C4]"
-                    >
-                      {lang}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-          </section>
+
+              <div className="mt-5 border-t border-[#1E2936] pt-4">
+                {data.recentScans[0] ? (
+                  <Link
+                    href={`/card/${data.recentScans[0].id}`}
+                    className="flex items-center justify-between rounded-xl border border-[#243242] bg-[#0A0E12] px-3.5 py-2.5 text-xs font-bold text-[#F4F7F5] transition-colors hover:border-[#1FD073] hover:text-[#1FD073]"
+                  >
+                    <span>Open latest share card ({data.recentScans[0].repoName})</span>
+                    <ArrowRight size={13} className="text-[#1FD073]" />
+                  </Link>
+                ) : (
+                  <Link
+                    href="/scan"
+                    className="flex items-center justify-between rounded-xl border border-[#243242] bg-[#0A0E12] px-3.5 py-2.5 text-xs font-bold text-[#F4F7F5] transition-colors hover:border-[#1FD073] hover:text-[#1FD073]"
+                  >
+                    <span>Scan a repository to unlock share cards</span>
+                    <ArrowRight size={13} className="text-[#1FD073]" />
+                  </Link>
+                )}
+              </div>
+            </section>
+          </div>
 
           {/* Recent Scans */}
           <section className="rounded-2xl border border-[#1E2936] bg-[#121820] p-5">
@@ -808,21 +895,21 @@ export function ProfileShell({ data }: { data: ProfileShellData }) {
 
           <div className="rounded-2xl border border-[#1E2936] bg-[#121820] p-5">
             <p className="text-xs font-bold uppercase tracking-wider text-[#9CB0C4]">
-              Quick Actions
+              Explore More
             </p>
             <div className="mt-3 space-y-2">
               <Link
-                href="/scan"
+                href="/compare"
                 className="flex items-center justify-between rounded-xl border border-[#1E2936] bg-[#0A0E12] px-3.5 py-2.5 text-xs font-bold text-[#F4F7F5] transition-colors hover:border-[#1FD073]"
               >
-                Scan a repository
+                Compare repositories
                 <ArrowRight size={13} className="text-[#1FD073]" />
               </Link>
               <Link
-                href="/history"
+                href="/leaderboard"
                 className="flex items-center justify-between rounded-xl border border-[#1E2936] bg-[#0A0E12] px-3.5 py-2.5 text-xs font-bold text-[#F4F7F5] transition-colors hover:border-[#1FD073]"
               >
-                Browse scan history
+                View leaderboard
                 <ArrowRight size={13} className="text-[#1FD073]" />
               </Link>
             </div>

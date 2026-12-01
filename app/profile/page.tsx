@@ -7,6 +7,11 @@ import { serializeScanSummary, type SavedScanSummary } from "@/lib/scan-persiste
 import { Scan } from "@/models/Scan";
 import { User } from "@/models/User";
 import { ProfileShell } from "@/components/profile-shell";
+import {
+  buildProfileSkillRadar,
+  computeOvr,
+  type SkillRadarAxis,
+} from "@/lib/skill-radar";
 
 export default async function ProfilePage() {
   const session = await auth();
@@ -25,10 +30,14 @@ export default async function ProfilePage() {
   let totalPRs = 0;
   let totalDeployments = 0;
   let totalRepos = 0;
+  let totalStars = 0;
+  let totalForks = 0;
+  let languageCount = 0;
   let scanCount = 0;
   let averageScore = 0;
   let topLanguages: string[] = [];
   let recentScans: SavedScanSummary[] = [];
+  let skillRadar: SkillRadarAxis[] = [];
   let loadError = false;
 
   const dashboardData = await getDashboardData(session.user.id, session.user);
@@ -55,6 +64,12 @@ export default async function ProfilePage() {
         totalPRs = userDoc.totalPRs ?? 0;
         totalDeployments = userDoc.totalDeployments ?? 0;
         totalRepos = userDoc.totalRepos ?? 0;
+        totalStars = userDoc.totalStars ?? 0;
+        totalForks = userDoc.totalForks ?? 0;
+        languageCount = userDoc.languageCount ?? 0;
+        if (Array.isArray(userDoc.topLanguages) && userDoc.topLanguages.length > 0) {
+          topLanguages = userDoc.topLanguages;
+        }
       }
       scanCount = count;
       recentScans = scanDocs.slice(0, 5).map((doc) => serializeScanSummary(doc));
@@ -62,18 +77,32 @@ export default async function ProfilePage() {
       if (scanDocs.length > 0) {
         const total = scanDocs.reduce((sum, s) => sum + s.score, 0);
         averageScore = Math.round(total / scanDocs.length);
-        const langCounts = new Map<string, number>();
-        for (const s of scanDocs) {
-          const m = (s.metrics ?? {}) as { languages?: string[] };
-          for (const lang of m.languages ?? []) {
-            langCounts.set(lang, (langCounts.get(lang) ?? 0) + 1);
+        if (topLanguages.length === 0) {
+          const langCounts = new Map<string, number>();
+          for (const s of scanDocs) {
+            const m = (s.metrics ?? {}) as { languages?: string[] };
+            for (const lang of m.languages ?? []) {
+              langCounts.set(lang, (langCounts.get(lang) ?? 0) + 1);
+            }
           }
+          topLanguages = Array.from(langCounts.entries())
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 8)
+            .map(([lang]) => lang);
         }
-        topLanguages = Array.from(langCounts.entries())
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, 5)
-          .map(([lang]) => lang);
       }
+
+      skillRadar = buildProfileSkillRadar({
+        totalCommits,
+        totalPRs,
+        totalDeployments,
+        totalRepos,
+        totalStars,
+        totalForks,
+        languageCount,
+        streakCount: dashboardData.viewer.streakCount,
+        bestStreak: dashboardData.viewer.bestStreak,
+      });
     } catch {
       loadError = true;
     }
@@ -93,6 +122,10 @@ export default async function ProfilePage() {
         totalPRs,
         totalDeployments,
         totalRepos,
+        totalStars,
+        totalForks,
+        languageCount,
+        ovr: computeOvr(skillRadar),
         scanCount,
         averageScore,
         topLanguages,
@@ -102,6 +135,7 @@ export default async function ProfilePage() {
         committedToday: dashboardData.viewer.committedToday,
         weekActivity: dashboardData.viewer.weekActivity,
         recentScans,
+        skillRadar,
         loadError,
       }}
     />
